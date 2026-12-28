@@ -16,9 +16,11 @@ object Icons {
     @Serializable
     private data class IconFile(val icons: List<StepIcon>)
 
+    private val json = Json { ignoreUnknownKeys = true }
+
     private val all: List<StepIcon> by lazy {
         val text = checkNotNull(Icons::class.java.getResourceAsStream("/icons.json")).use { it.reader().readText() }
-        Json { ignoreUnknownKeys = true }.decodeFromString<IconFile>(text).icons
+        json.decodeFromString<IconFile>(text).icons
     }
     private val byKey by lazy { all.associateBy { it.key } }
 

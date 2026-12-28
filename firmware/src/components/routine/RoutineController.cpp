@@ -1,0 +1,168 @@
+#include "components/routine/RoutineController.h"
+#include <algorithm>
+#include <chrono>
+#include <memory>
+#include "components/datetime/DateTimeController.h"
+#include "components/fs/FS.h"
+
+using namespace Pinetime::Controllers;
+
+namespace {
+  constexpr const char* directory = "/routine";
+  constexpr const char* planFile = "/routine/plan.dat";
+  constexpr const char* resultsFile = "/routine/results.dat";
+  constexpr const char* temporaryFile = "/routine/new.dat";
+  constexpr size_t resultsSize = Routine::progressSize + Routine::maxRecords * Routine::recordSize;
+
+  class Lock {
+  public:
+    explicit Lock(SemaphoreHandle_t mutex) : mutex {mutex} {
+      xSemaphoreTake(mutex, portMAX_DELAY);
+    }
+
+    ~Lock() {
+      xSemaphoreGive(mutex);
+    }
+
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+
+  private:
+    SemaphoreHandle_t mutex;
+  };
+}
+
+RoutineController::RoutineController(DateTime& dateTimeController, FS& fs) : dateTimeController {dateTimeController}, fs {fs} {
+  mutex = xSemaphoreCreateMutex();
+  xSemaphoreGive(mutex);
+}
+
+void RoutineController::Init() {
+  auto buffer = std::make_unique<uint8_t[]>(Routine::maxPlanSize);
+  size_t size = ReadFile(planFile, buffer.get(), Routine::maxPlanSize);
+  engine.SetPlan(buffer.get(), size);
+  size = ReadFile(resultsFile, buffer.get(), resultsSize);
+  if (size >= Routine::progressSize) {
+    engine.RestoreProgress(buffer.get());
+    engine.RestoreRecords(buffer.get() + Routine::progressSize, size - Routine::progressSize);
+  }
+}
+
+Routine::Moment RoutineController::Now() const {
+  const auto now = std::chrono::time_point_cast<std::chrono::seconds>(dateTimeController.CurrentDateTime());
+  const auto local = now.time_since_epoch().count();
+  return {static_cast<uint16_t>(local / 86400), static_cast<uint32_t>(local % 86400)};
+}
+
+bool RoutineController::Tick() {
+  const auto now = Now();
+  if (now.second == lastSecond) {
+    return false;
+  }
+  lastSecond = now.second;
+  Lock lock(mutex);
+  const size_t recordCount = engine.RecordCount();
+  const auto event = engine.Tick(now);
+  if (engine.RecordCount() != recordCount) {
+    resultsChanged = true;
+  }
+  if (event != Routine::Event::None) {
+    pendingEvent = event;
+  }
+  return event != Routine::Event::None || planChanged || resultsChanged;
+}
+
+Routine::Event RoutineController::TakeEvent() {
+  Lock lock(mutex);
+  const auto event = pendingEvent;
+  pendingEvent = Routine::Event::None;
+  return event;
+}
+
+void RoutineController::Save() {
+  // Copy first: writing takes a while and the other tasks must not wait for it
+  auto buffer = std::make_unique<uint8_t[]>(Routine::maxPlanSize);
+  size_t planSize = 0;
+  {
+    Lock lock(mutex);
+    if (planChanged) {
+      planSize = engine.PlanSize();
+      std::copy_n(engine.PlanData(), planSize, buffer.get());
+      planChanged = false;
+    }
+  }
+  if (planSize > 0) {
+    WriteFile(planFile, buffer.get(), planSize);
+  }
+  size_t size = 0;
+  {
+    Lock lock(mutex);
+    if (resultsChanged) {
+      engine.SaveProgress(buffer.get());
+      size = Routine::progressSize + engine.SaveRecords(buffer.get() + Routine::progressSize);
+      resultsChanged = false;
+    }
+  }
+  if (size > 0) {
+    WriteFile(resultsFile, buffer.get(), size);
+  }
+}
+
+bool RoutineController::CompleteCurrentStep() {
+  const auto now = Now();
+  Lock lock(mutex);
+  const bool done = engine.CompleteCurrentStep(now);
+  resultsChanged |= done;
+  return done;
+}
+
+Routine::View RoutineController::GetView() {
+  const auto now = Now();
+  Lock lock(mutex);
+  return engine.GetView(now);
+}
+
+Routine::PlanError RoutineController::SetPlan(const uint8_t* data, size_t size) {
+  Lock lock(mutex);
+  const auto error = engine.SetPlan(data, size);
+  planChanged |= error == Routine::PlanError::None;
+  return error;
+}
+
+RoutineController::Status RoutineController::GetStatus() {
+  Lock lock(mutex);
+  return {engine.EntryCount(), engine.PlanId(), static_cast<uint8_t>(engine.RecordCount())};
+}
+
+size_t RoutineController::CopyRecords(uint8_t* out) {
+  Lock lock(mutex);
+  return engine.SaveRecords(out);
+}
+
+size_t RoutineController::ReadFile(const char* name, uint8_t* data, size_t size) {
+  lfs_file_t file;
+  if (fs.FileOpen(&file, name, LFS_O_RDONLY) != LFS_ERR_OK) {
+    return 0;
+  }
+  const int read = fs.FileRead(&file, data, size);
+  fs.FileClose(&file);
+  return read > 0 ? read : 0;
+}
+
+void RoutineController::WriteFile(const char* name, const uint8_t* data, size_t size) {
+  lfs_dir_t dir;
+  if (fs.DirOpen(directory, &dir) == LFS_ERR_OK) {
+    fs.DirClose(&dir);
+  } else {
+    fs.DirCreate(directory);
+  }
+  // Write a new file and swap it in, so that a restart in between leaves the old one
+  lfs_file_t file;
+  if (fs.FileOpen(&file, temporaryFile, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC) != LFS_ERR_OK) {
+    return;
+  }
+  const bool written = fs.FileWrite(&file, data, size) == static_cast<int>(size);
+  if (fs.FileClose(&file) == LFS_ERR_OK && written) {
+    fs.Rename(temporaryFile, name);
+  }
+}

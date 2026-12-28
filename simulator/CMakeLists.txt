@@ -11,3 +11,4 @@ target_sources(infinisim PRIVATE
   ${InfiniTime_DIR}/src/components/routine/RoutineController.cpp
   ${InfiniTime_DIR}/src/components/ble/RoutineService.cpp
 )
+target_compile_definitions(infinisim PRIVATE FOCUSPINETIME_SIMULATOR)

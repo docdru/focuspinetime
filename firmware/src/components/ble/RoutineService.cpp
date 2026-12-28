@@ -110,7 +110,8 @@ std::array<uint8_t, RoutineService::progressSize> RoutineService::Progress() con
           static_cast<uint8_t>(batteryController.IsPowerPresent() ? 1 : 0)};
 }
 
-void RoutineService::NotifyProgress(uint16_t connectionHandle) {
+void RoutineService::NotifyProgress([[maybe_unused]] uint16_t connectionHandle) {
+#ifndef FOCUSPINETIME_SIMULATOR // it has no connections
   // Notifications have no permissions of their own: only to a phone that was paired
   ble_gap_conn_desc connection;
   if (ble_gap_conn_find(connectionHandle, &connection) != 0 || !connection.sec_state.authenticated) {
@@ -121,6 +122,7 @@ void RoutineService::NotifyProgress(uint16_t connectionHandle) {
   if (om != nullptr) {
     ble_gattc_notify_custom(connectionHandle, progressHandle, om);
   }
+#endif
 }
 
 int RoutineService::OnCommand(os_mbuf* om) {

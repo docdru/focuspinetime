@@ -399,7 +399,7 @@ void SystemTask::Work() {
         displayApp.PushMessage(Pinetime::Applications::Display::Messages::RoutineUpdate);
       }
       if (routineController.ProgressChanged()) {
-        nimbleController.NotifyRoutineProgress();
+        routineBleService.NotifyProgress(nimbleController.connHandle());
       }
       if (nrf_gpio_pin_read(PinMap::Button) == 0) {
         watchdog.Reload();

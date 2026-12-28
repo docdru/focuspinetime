@@ -1,0 +1,11 @@
+build/
+__pycache__/
+/InfiniSim_*.png
+/simulator/build/
+/companion/**/build/
+/companion/.gradle/
+/companion/.kotlin/
+/companion/local.properties
+.idea/
+*.jks
+*.keystore

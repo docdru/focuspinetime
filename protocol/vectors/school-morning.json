@@ -1,0 +1,21 @@
+{
+  "planId": 305419896,
+  "entries": [
+    {"date": "2027-01-11", "start": "07:00", "kind": 0, "steps": [
+      {"icon": "dressed", "color": 0, "minutes": 10, "reminders": 1},
+      {"icon": "breakfast", "color": 1, "minutes": 17, "reminders": 2},
+      {"icon": "teeth", "color": 2, "minutes": 6, "reminders": 1},
+      {"icon": "snack", "color": 3, "minutes": 5},
+      {"icon": "shoes", "color": 4, "minutes": 5, "reminders": 1},
+      {"icon": "door", "color": 5, "minutes": 2}
+    ]},
+    {"date": "2027-01-13", "start": "06:55", "kind": 0, "steps": [
+      {"icon": "dressed", "color": 0, "minutes": 10, "reminders": 1},
+      {"icon": "swim", "color": 6, "minutes": 4},
+      {"icon": "door", "color": 5, "minutes": 2}
+    ]},
+    {"date": "2027-01-13", "start": "18:30", "kind": 0, "steps": [
+      {"icon": "teeth", "color": 2, "minutes": 5}
+    ]}
+  ]
+}

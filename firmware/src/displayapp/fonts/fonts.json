@@ -73,5 +73,27 @@
       ],
       "bpp": 1,
       "size": 25
+   },
+   "kids_icons_96": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 96,
+      "compress": true
+   },
+   "kids_icons_48": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 48,
+      "compress": true
    }
 }

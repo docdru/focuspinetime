@@ -8,8 +8,8 @@ clock and a morning routine in pictures, set up from a parent's Android phone.
 | ![Routine](docs/screens/step.png) | One step at a time: picture, ring and minutes left. The child taps the picture when it's done. |
 | ![Overdue](docs/screens/overdue.png) | A step stays until it's tapped. Overdue steps turn orange and count up. |
 | ![Star](docs/screens/star.png) | Everything done by leave time earns a star. |
-| ![Clock](docs/screens/clock.png) | Otherwise a clock, with the next routine below it. |
-| ![Parent gate](docs/screens/gate.png) | Settings are behind a sum: hold the button for a second. Sleep locks the watch again. |
+| ![Clock](docs/screens/clock.png) | Otherwise a clock to learn the time on. The yellow dot shows where the long hand will be when the next routine starts. |
+| ![Parent gate](docs/screens/gate.png) | There is nothing else: no other apps, no notifications, no menus. Settings are behind a sum: hold the button for a second. Sleep locks the watch again. |
 
 The phone works out weekdays and holidays and sends finished days for two weeks. After that the watch needs no phone.
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <lvgl/lvgl.h>
 #include "displayapp/apps/Apps.h"
 #include "displayapp/Controllers.h"
@@ -17,7 +18,10 @@ namespace Pinetime {
     class DisplayApp;
 
     namespace Screens {
-      /** A clock for children: large digits, the weekday, and what comes next in the routine. */
+      /**
+       * A clock to learn the time on: twelve numbers, a short and a long hand, no second hand.
+       * A dot on the minute ring shows where the long hand will be when the next routine starts.
+       */
       class WatchFaceKids : public Screen {
       public:
         WatchFaceKids(DisplayApp& app,
@@ -30,6 +34,7 @@ namespace Pinetime {
         void OnTap();
 
       private:
+        void MoveHands();
         void ShowRoutine();
 
         DisplayApp& app;
@@ -37,14 +42,16 @@ namespace Pinetime {
         const Controllers::Battery& batteryController;
         Controllers::RoutineController& routineController;
 
-        lv_obj_t* time;
-        lv_obj_t* weekday;
+        lv_obj_t* hourHand;
+        lv_obj_t* minuteHand;
+        std::array<lv_point_t, 2> hourPoints;
+        std::array<lv_point_t, 2> minutePoints;
+        lv_obj_t* startDot;
         lv_obj_t* icon;
-        lv_obj_t* next;
         lv_obj_t* charging;
-        lv_obj_t* button;
         BatteryIcon batteryIcon;
         uint8_t shownSecond = 255;
+        uint16_t shownMinute = 0xffff; // of the day
         lv_task_t* taskRefresh;
       };
     }

@@ -80,9 +80,6 @@ namespace {
   bool StaysOpenWhenLocked(Apps app) {
     switch (app) {
       case Apps::Routine:
-      case Apps::Timer:
-      case Apps::StopWatch:
-      case Apps::Alarm:
       case Apps::PassKey:
       case Apps::FirmwareUpdate:
       case Apps::Error:
@@ -393,28 +390,8 @@ void DisplayApp::Refresh() {
       case Messages::NewNotification:
         LoadNewScreen(Apps::NotificationsPreview, DisplayApp::FullRefreshDirections::Down);
         break;
-      case Messages::TimerDone: {
-        if (state != States::Running) {
-          PushMessageToSystemTask(System::Messages::GoToRunning);
-        }
-        lv_disp_trig_activity(nullptr);
-        // Load timer app if not loaded
-        if (currentApp != Apps::Timer) {
-          LoadNewScreen(Apps::Timer, DisplayApp::FullRefreshDirections::Up);
-        } else {
-          // Set the timer to ringing mode if already loaded
-          auto* timerScreen = static_cast<Screens::Timer*>(currentScreen.get());
-          timerScreen->SetTimerRinging();
-        }
-        break;
-      }
-      case Messages::AlarmTriggered:
-        if (currentApp == Apps::Alarm) {
-          auto* alarm = static_cast<Screens::Alarm*>(currentScreen.get());
-          alarm->SetAlerting();
-        } else {
-          LoadNewScreen(Apps::Alarm, DisplayApp::FullRefreshDirections::None);
-        }
+      case Messages::TimerDone:
+      case Messages::AlarmTriggered: // there is no app for them
         break;
       case Messages::RoutineUpdate: {
         // SystemTask has woken up the watch, so the external flash can be written
@@ -464,26 +441,10 @@ void DisplayApp::Refresh() {
           }
         };
         if (!currentScreen->OnTouchEvent(gesture)) {
-          if (currentApp == Apps::Clock && !parentUnlocked) {
+          if (currentApp == Apps::Clock) {
+            // Swipes lead nowhere: there are no other apps, and settings are behind the parent gate
             if (gesture == TouchEvents::DoubleTap) {
               PushMessageToSystemTask(System::Messages::GoToSleep);
-            }
-          } else if (currentApp == Apps::Clock) {
-            switch (gesture) {
-              case TouchEvents::SwipeUp:
-                LoadNewScreen(Apps::Launcher, DisplayApp::FullRefreshDirections::Up);
-                break;
-              case TouchEvents::SwipeDown:
-                LoadNewScreen(Apps::Notifications, DisplayApp::FullRefreshDirections::Down);
-                break;
-              case TouchEvents::SwipeRight:
-                LoadNewScreen(Apps::QuickSettings, DisplayApp::FullRefreshDirections::RightAnim);
-                break;
-              case TouchEvents::DoubleTap:
-                PushMessageToSystemTask(System::Messages::GoToSleep);
-                break;
-              default:
-                break;
             }
           } else if (gesture == LoadDirToReturnSwipe(appStackDirections.Top())) {
             LoadPreviousScreen();
@@ -503,17 +464,11 @@ void DisplayApp::Refresh() {
         break;
       case Messages::ButtonLongPressed:
         if (currentApp != Apps::Clock) {
-          if (currentApp == Apps::Notifications) {
-            LoadNewScreen(Apps::Clock, DisplayApp::FullRefreshDirections::Up);
-          } else if (currentApp == Apps::QuickSettings) {
-            LoadNewScreen(Apps::Clock, DisplayApp::FullRefreshDirections::LeftAnim);
-          } else {
-            LoadNewScreen(Apps::Clock, DisplayApp::FullRefreshDirections::Down);
-          }
+          LoadNewScreen(Apps::Clock, DisplayApp::FullRefreshDirections::Down);
           appStackDirections.Reset();
           returnAppStack.Reset();
-        } else if (!parentUnlocked) {
-          LoadNewScreen(Apps::ParentGate, DisplayApp::FullRefreshDirections::Up);
+        } else {
+          LoadNewScreen(parentUnlocked ? Apps::Settings : Apps::ParentGate, DisplayApp::FullRefreshDirections::Up);
         }
         break;
       case Messages::ButtonLongerPressed:
@@ -523,9 +478,6 @@ void DisplayApp::Refresh() {
         }
         break;
       case Messages::ButtonDoubleClicked:
-        if (parentUnlocked && currentApp != Apps::Notifications && currentApp != Apps::NotificationsPreview) {
-          LoadNewScreen(Apps::Notifications, DisplayApp::FullRefreshDirections::Down);
-        }
         break;
 
       case Messages::BleFirmwareUpdateStarted:
@@ -580,20 +532,6 @@ void DisplayApp::LoadScreen(Apps app, DisplayApp::FullRefreshDirections directio
   SetFullRefresh(direction);
 
   switch (app) {
-    case Apps::Launcher: {
-      std::array<Screens::Tile::Applications, UserAppTypes::Count> apps;
-      std::ranges::transform(userApps, apps.begin(), [this](const auto& userApp) {
-        return Screens::Tile::Applications {userApp.icon, userApp.app, userApp.isAvailable(controllers.filesystem)};
-      });
-      currentScreen = std::make_unique<Screens::ApplicationList>(this,
-                                                                 settingsController,
-                                                                 batteryController,
-                                                                 bleController,
-                                                                 alarmController,
-                                                                 dateTimeController,
-                                                                 filesystem,
-                                                                 std::move(apps));
-    } break;
     case Apps::Clock: {
       const auto* watchFace = std::ranges::find_if(userWatchFaces, [this](const WatchFaceDescription& watchfaceDescription) {
         return watchfaceDescription.watchFace == settingsController.GetWatchFace();
@@ -641,16 +579,6 @@ void DisplayApp::LoadScreen(Apps app, DisplayApp::FullRefreshDirections directio
                                                                motorController,
                                                                *systemTask,
                                                                Screens::Notifications::Modes::Preview);
-      break;
-    case Apps::QuickSettings:
-      currentScreen = std::make_unique<Screens::QuickSettings>(this,
-                                                               batteryController,
-                                                               dateTimeController,
-                                                               brightnessController,
-                                                               motorController,
-                                                               settingsController,
-                                                               bleController,
-                                                               alarmController);
       break;
     case Apps::Settings:
       currentScreen = std::make_unique<Screens::Settings>(this, settingsController);
@@ -801,7 +729,7 @@ void DisplayApp::Register(Pinetime::Controllers::RoutineController* routineContr
 
 void DisplayApp::OnParentUnlocked() {
   parentUnlocked = true;
-  StartApp(Apps::QuickSettings, FullRefreshDirections::RightAnim);
+  StartApp(Apps::Settings, FullRefreshDirections::Up);
 }
 
 void DisplayApp::VibrateFor(Controllers::Routine::Event event) {

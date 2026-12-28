@@ -1,15 +1,15 @@
 if(DEFINED ENABLE_USERAPPS)
     set(USERAPP_TYPES ${ENABLE_USERAPPS} CACHE STRING "List of user apps to build into the firmware")
 else ()
-    # Only what a child can use. A parent opens them from the launcher
-    set(DEFAULT_USER_APP_TYPES "Apps::Timer, Apps::StopWatch, Apps::Alarm")
+    # None: this watch has a clock and routines, nothing to play with
+    set(DEFAULT_USER_APP_TYPES "")
     set(USERAPP_TYPES "${DEFAULT_USER_APP_TYPES}" CACHE STRING "List of user apps to build into the firmware")
 endif ()
 
 if(DEFINED ENABLE_WATCHFACES)
     set(WATCHFACE_TYPES ${ENABLE_WATCHFACES} CACHE STRING "List of watch faces to build into the firmware")
 else()
-    set(DEFAULT_WATCHFACE_TYPES "WatchFace::Kids, WatchFace::Analog, WatchFace::Digital")
+    set(DEFAULT_WATCHFACE_TYPES "WatchFace::Kids")
     set(WATCHFACE_TYPES "${DEFAULT_WATCHFACE_TYPES}" CACHE STRING "List of watch faces to build into the firmware")
 endif()
 

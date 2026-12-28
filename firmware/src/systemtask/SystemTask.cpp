@@ -235,9 +235,7 @@ void SystemTask::Work() {
             displayApp.PushMessage(Pinetime::Applications::Display::Messages::NewNotification);
           }
           break;
-        case Messages::SetOffAlarm:
-          GoToRunning();
-          displayApp.PushMessage(Pinetime::Applications::Display::Messages::AlarmTriggered);
+        case Messages::SetOffAlarm: // this watch has no alarm app; one may still be set from an earlier InfiniTime
           break;
         case Messages::BleConnected:
           displayApp.PushMessage(Pinetime::Applications::Display::Messages::NotifyDeviceActivity);

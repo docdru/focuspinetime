@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kids watch</string>
+    <string name="tab_watch">Watch</string>
+    <string name="tab_steps">Steps</string>
+    <string name="tab_days">Days</string>
+
+    <string name="connect_title">No watch yet</string>
+    <string name="connect_help">Wake the watch and hold it near the phone. The watch then shows a six-digit code for you to type in here.</string>
+    <string name="connect">Connect watch</string>
+    <string name="permission_needed">Allow \"Nearby devices\" for this app in the phone\'s settings. It can\'t find the watch without it.</string>
+    <string name="up_to_date">The watch is up to date</string>
+    <string name="not_sent">Changes not on the watch yet</string>
+    <string name="last_contact">Last contact: %s</string>
+    <string name="send">Send to watch</string>
+    <string name="forget">Disconnect this watch</string>
+    <string name="working_searching">Looking for the watch…</string>
+    <string name="working_connecting">Connecting…</string>
+    <string name="working_pairing">Type in the code that the watch shows</string>
+    <string name="working_sending">Sending…</string>
+    <string name="error_bluetooth_off">Bluetooth is off. Turn it on and try again.</string>
+    <string name="error_not_found">No watch found. Wake it, hold it near the phone and try again.</string>
+    <string name="error_unreachable">Can\'t reach the watch. Hold it near the phone and try again.</string>
+    <string name="error_pairing">Pairing failed. If the watch was paired before, remove it in the phone\'s Bluetooth settings and try again.</string>
+    <string name="error_wrong_firmware">This watch doesn\'t have the FocusPineTime software, or a different version of it.</string>
+    <string name="error_rejected">The watch refused the plan (error %d).</string>
+
+    <string name="last_mornings">Last mornings</string>
+    <string name="next_days">Next two weeks</string>
+    <string name="next_days_help">Switch a day off to skip it.</string>
+    <string name="star">Star</string>
+    <string name="steps_done">%1$d of %2$d steps</string>
+    <string name="finished_late">Done at %s, too late for the star</string>
+    <string name="off_weekday">No routine on this weekday</string>
+    <string name="off_skipped">Skipped</string>
+    <string name="off_holiday">Holidays</string>
+    <string name="off_public_holiday">Public holiday</string>
+    <string name="off_no_steps">No steps for this day</string>
+    <string name="off_too_long">The steps would start before midnight</string>
+
+    <string name="steps_help">One after the other, up to leave time. Tap a step to change it.</string>
+    <string name="steps_total">All steps: %d minutes</string>
+    <string name="add_step">Add step</string>
+    <string name="minutes">%d min</string>
+    <string name="length">How long</string>
+    <string name="reminders">Extra vibrations on the way</string>
+    <string name="picture">Picture</string>
+    <string name="color">Color</string>
+    <string name="color_number">Color %d</string>
+    <string name="only_on">Only on these days (none selected = every day)</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="less">Less</string>
+    <string name="more">More</string>
+    <string name="delete">Delete</string>
+    <string name="done">Done</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="days_help">When does your child have to leave?</string>
+    <string name="leave_at">Leave at %s</string>
+    <string name="public_holidays">Free on public holidays (Zurich)</string>
+    <string name="holidays">Holidays</string>
+    <string name="add_holidays">Add holidays</string>
+</resources>

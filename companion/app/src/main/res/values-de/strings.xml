@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kinderuhr</string>
+    <string name="tab_watch">Uhr</string>
+    <string name="tab_steps">Schritte</string>
+    <string name="tab_days">Tage</string>
+
+    <string name="connect_title">Noch keine Uhr</string>
+    <string name="connect_help">Wecke die Uhr auf und halte sie ans Handy. Die Uhr zeigt dann einen sechsstelligen Code, den du hier eingibst.</string>
+    <string name="connect">Uhr verbinden</string>
+    <string name="permission_needed">Erlaube dieser App in den Einstellungen des Handys «Geräte in der Nähe». Ohne das findet sie die Uhr nicht.</string>
+    <string name="up_to_date">Die Uhr ist auf dem neusten Stand</string>
+    <string name="not_sent">Änderungen sind noch nicht auf der Uhr</string>
+    <string name="last_contact">Letzter Kontakt: %s</string>
+    <string name="send">An die Uhr senden</string>
+    <string name="forget">Diese Uhr trennen</string>
+    <string name="working_searching">Suche die Uhr…</string>
+    <string name="working_connecting">Verbinde…</string>
+    <string name="working_pairing">Gib den Code ein, den die Uhr zeigt</string>
+    <string name="working_sending">Sende…</string>
+    <string name="error_bluetooth_off">Bluetooth ist aus. Schalte es ein und versuche es nochmals.</string>
+    <string name="error_not_found">Keine Uhr gefunden. Wecke sie auf, halte sie ans Handy und versuche es nochmals.</string>
+    <string name="error_unreachable">Die Uhr ist nicht erreichbar. Halte sie ans Handy und versuche es nochmals.</string>
+    <string name="error_pairing">Koppeln fehlgeschlagen. War die Uhr schon einmal gekoppelt, entferne sie in den Bluetooth-Einstellungen des Handys und versuche es nochmals.</string>
+    <string name="error_wrong_firmware">Diese Uhr hat die FocusPineTime-Software nicht oder eine andere Version davon.</string>
+    <string name="error_rejected">Die Uhr hat den Plan abgelehnt (Fehler %d).</string>
+
+    <string name="last_mornings">Letzte Morgen</string>
+    <string name="next_days">Die nächsten zwei Wochen</string>
+    <string name="next_days_help">Schalte einen Tag aus, um ihn auszulassen.</string>
+    <string name="star">Stern</string>
+    <string name="steps_done">%1$d von %2$d Schritten</string>
+    <string name="finished_late">Fertig um %s, zu spät für den Stern</string>
+    <string name="off_weekday">Keine Routine an diesem Wochentag</string>
+    <string name="off_skipped">Ausgelassen</string>
+    <string name="off_holiday">Ferien</string>
+    <string name="off_public_holiday">Feiertag</string>
+    <string name="off_no_steps">Keine Schritte für diesen Tag</string>
+    <string name="off_too_long">Die Schritte würden vor Mitternacht beginnen</string>
+
+    <string name="steps_help">Einer nach dem anderen, bis zum Losgehen. Tippe auf einen Schritt, um ihn zu ändern.</string>
+    <string name="steps_total">Alle Schritte: %d Minuten</string>
+    <string name="add_step">Schritt hinzufügen</string>
+    <string name="minutes">%d Min.</string>
+    <string name="length">Wie lange</string>
+    <string name="reminders">Zusätzlich vibrieren</string>
+    <string name="picture">Bild</string>
+    <string name="color">Farbe</string>
+    <string name="color_number">Farbe %d</string>
+    <string name="only_on">Nur an diesen Tagen (nichts gewählt = jeden Tag)</string>
+    <string name="move_up">Nach oben</string>
+    <string name="move_down">Nach unten</string>
+    <string name="less">Weniger</string>
+    <string name="more">Mehr</string>
+    <string name="delete">Löschen</string>
+    <string name="done">Fertig</string>
+    <string name="cancel">Abbrechen</string>
+
+    <string name="days_help">Wann muss dein Kind losgehen?</string>
+    <string name="leave_at">Losgehen um %s</string>
+    <string name="public_holidays">An Feiertagen frei (Zürich)</string>
+    <string name="holidays">Ferien</string>
+    <string name="add_holidays">Ferien hinzufügen</string>
+</resources>

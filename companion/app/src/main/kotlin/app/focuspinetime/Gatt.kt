@@ -1,0 +1,122 @@
+package app.focuspinetime
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
+import java.util.UUID
+
+/** A request that the watch answered with an error, or a link that broke ([status] < 0). */
+class GattException(val status: Int) : Exception("GATT status $status")
+
+/** One Bluetooth connection with suspending calls. Use from one coroutine at a time. */
+@SuppressLint("MissingPermission") // Sync checks it
+class Gatt private constructor(private val events: Channel<Event>) {
+    private class Event(val kind: Kind, val status: Int, val value: ByteArray = ByteArray(0), val number: Int = 0)
+    private enum class Kind { CONNECTED, DISCONNECTED, MTU, SERVICES, READ, WRITE }
+
+    private lateinit var gatt: BluetoothGatt
+
+    /** Longest write in bytes. */
+    var maxWrite = 20
+        private set
+
+    private suspend fun await(kind: Kind, timeoutMs: Long = 15_000): Event = try {
+        withTimeout(timeoutMs) {
+            var event = events.receive()
+            while (event.kind != kind) {
+                // Its status is a link error, from another number range than the answers of the watch
+                if (event.kind == Kind.DISCONNECTED) throw GattException(LINK_LOST)
+                event = events.receive()
+            }
+            if (event.status != BluetoothGatt.GATT_SUCCESS) throw GattException(event.status)
+            event
+        }
+    } catch (e: TimeoutCancellationException) {
+        throw GattException(LINK_LOST)
+    }
+
+    private fun check(started: Boolean) {
+        if (!started) throw GattException(LINK_LOST)
+    }
+
+    private fun find(service: UUID, characteristic: UUID): BluetoothGattCharacteristic =
+        gatt.getService(service)?.getCharacteristic(characteristic) ?: throw GattException(NOT_THERE)
+
+    suspend fun discover() {
+        check(gatt.requestMtu(247))
+        maxWrite = await(Kind.MTU).number - 3
+        check(gatt.discoverServices())
+        await(Kind.SERVICES)
+    }
+
+    fun has(service: UUID): Boolean = gatt.getService(service) != null
+
+    suspend fun read(service: UUID, characteristic: UUID): ByteArray {
+        check(gatt.readCharacteristic(find(service, characteristic)))
+        return await(Kind.READ).value
+    }
+
+    suspend fun write(service: UUID, characteristic: UUID, value: ByteArray) {
+        val started = gatt.writeCharacteristic(
+            find(service, characteristic), value, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT,
+        )
+        check(started == BluetoothStatusCodes.SUCCESS)
+        await(Kind.WRITE)
+    }
+
+    fun close() {
+        gatt.disconnect()
+        gatt.close()
+    }
+
+    companion object {
+        const val LINK_LOST = -1
+        const val NOT_THERE = -2
+
+        suspend fun connect(context: Context, device: BluetoothDevice): Gatt {
+            val events = Channel<Event>(Channel.UNLIMITED)
+            val connection = Gatt(events)
+            connection.gatt = device.connectGatt(context, false, object : BluetoothGattCallback() {
+                override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                    val connected = newState == BluetoothProfile.STATE_CONNECTED
+                    events.trySend(Event(if (connected) Kind.CONNECTED else Kind.DISCONNECTED, BluetoothGatt.GATT_SUCCESS))
+                }
+
+                override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+                    events.trySend(Event(Kind.MTU, status, number = mtu))
+                }
+
+                override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                    events.trySend(Event(Kind.SERVICES, status))
+                }
+
+                override fun onCharacteristicRead(
+                    gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int,
+                ) {
+                    events.trySend(Event(Kind.READ, status, value))
+                }
+
+                override fun onCharacteristicWrite(
+                    gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int,
+                ) {
+                    events.trySend(Event(Kind.WRITE, status))
+                }
+            }, BluetoothDevice.TRANSPORT_LE) ?: throw GattException(LINK_LOST)
+            try {
+                connection.await(Kind.CONNECTED, timeoutMs = 30_000)
+            } catch (e: Exception) {
+                connection.close()
+                throw e
+            }
+            return connection
+        }
+    }
+}

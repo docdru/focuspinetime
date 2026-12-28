@@ -13,6 +13,18 @@ data class WatchStatus(
     val streak: Int,
 )
 
+/** The running routine on the watch. */
+data class Progress(
+    /** Days since 1970, 0 = no routine runs. */
+    val date: Int,
+    val wake: Int,
+    /** Bits of the steps and questions that are done. */
+    val done: Long,
+    /** The bit that the watch asks about, 0xFF = none. */
+    val asking: Int,
+    val charging: Boolean,
+)
+
 /**
  * The part of protocol/PROTOCOL.md that the bridge needs. Plans and results are only carried:
  * the server writes the one and reads the other.
@@ -24,10 +36,12 @@ object Protocol {
     val COMMAND: UUID = UUID.fromString("7a1c0001-5f3e-4d2b-9c86-e0b4a1d7f250")
     val STATUS: UUID = UUID.fromString("7a1c0002-5f3e-4d2b-9c86-e0b4a1d7f250")
     val RESULTS: UUID = UUID.fromString("7a1c0003-5f3e-4d2b-9c86-e0b4a1d7f250")
+    val PROGRESS: UUID = UUID.fromString("7a1c0004-5f3e-4d2b-9c86-e0b4a1d7f250")
     val TIME_SERVICE: UUID = UUID.fromString("00001805-0000-1000-8000-00805f9b34fb")
     val CURRENT_TIME: UUID = UUID.fromString("00002a2b-0000-1000-8000-00805f9b34fb")
 
     private const val STATUS_SIZE = 13
+    private const val PROGRESS_SIZE = 10
     private const val COMMAND_HEADER = 3
 
     private fun buffer(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
@@ -40,6 +54,17 @@ object Protocol {
         val b = ByteBuffer.wrap(bytes, 2, bytes.size - 2).order(ByteOrder.LITTLE_ENDIAN)
         return WatchStatus(b.int.toLong() and 0xFFFFFFFFL, results = b.u8(), stars = b.u16(), streak = b.u16())
     }
+
+    /** Null if this isn't a progress of [VERSION]. */
+    fun decodeProgress(bytes: ByteArray): Progress? {
+        if (bytes.size < PROGRESS_SIZE) return null
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        return Progress(b.u16(), b.u16(), b.int.toLong() and 0xFFFFFFFFL, b.u8(), b.u8() and 1 != 0)
+    }
+
+    /** What was tapped elsewhere in the routine that [running] is about. */
+    fun setDone(running: Progress, done: Long): ByteArray =
+        buffer(9).put(5).putShort(running.date.toShort()).putShort(running.wake.toShort()).putInt(done.toInt()).array()
 
     /** The writes to [COMMAND] that hand over [plan], none longer than [maxWrite] bytes. */
     fun transfer(plan: ByteArray, maxWrite: Int): List<ByteArray> {

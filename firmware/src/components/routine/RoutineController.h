@@ -30,6 +30,12 @@ namespace Pinetime {
       bool SkipSunrise();
       bool CompleteStep(uint8_t index);
       bool Answer(bool yes);
+      /** What was tapped on the tablet. */
+      void MarkDone(const Routine::Progress& progress);
+
+      Routine::Progress GetProgress();
+      /** @return true once after each change of the progress */
+      bool ProgressChanged();
 
       Routine::View GetView();
       Routine::Dial GetDial();
@@ -59,6 +65,7 @@ namespace Pinetime {
       Routine::Engine engine;
       Routine::Event pendingEvent = Routine::Event::None;
       uint32_t lastSecond = UINT32_MAX;
+      Routine::Progress lastProgress;
       bool planChanged = false;
       bool resultsChanged = false;
     };

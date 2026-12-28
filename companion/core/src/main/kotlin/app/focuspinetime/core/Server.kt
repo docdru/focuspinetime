@@ -51,8 +51,22 @@ data class Wanted(
     val planBytes: ByteArray get() = Base64.getDecoder().decode(plan)
 }
 
+/** Tokens of what the server knows, for [Server.wait]. */
 @Serializable
-private data class Revision(val revision: String)
+data class Known(val revision: String, val taps: String)
+
+@Serializable
+private data class ProgressReport(
+    @SerialName("plan_id") val planId: Long, val connected: Boolean, val date: Int, val done: Long, val asking: Int, val charging: Boolean,
+)
+
+/** What is done on the watch or the tablet. */
+@Serializable
+data class Tapped(
+    val done: Long,
+    /** For [Server.wait]. */
+    val taps: String,
+)
 
 /**
  * The MorningRoutine server (docdru/MorningRoutine, server/src/morningserver/routes/device.py). The calls block.
@@ -71,9 +85,17 @@ class Server(private val address: String, private val token: String = "") {
     fun sync(planId: Long, results: ByteArray): Wanted =
         call("POST", "/watch", json.encodeToString(WatchReport(planId, Base64.getEncoder().encodeToString(results))))
 
-    /** Returns when something changed since [revision], or after about 50 seconds. */
-    fun wait(revision: String): String =
-        call<Revision>("GET", "/wait?revision=" + URLEncoder.encode(revision, "UTF-8"), null, LONG).revision
+    /** What was tapped on the watch. Null = the watch is out of reach, so the tablet has to ask. */
+    fun progress(planId: Long, p: Progress?): Tapped = call(
+        "POST", "/watch/progress",
+        json.encodeToString(ProgressReport(planId, p != null, p?.date ?: 0, p?.done ?: 0, p?.asking ?: 0xFF, p?.charging ?: false)),
+    )
+
+    /** Returns when something changed since [known], or after about 50 seconds. */
+    fun wait(known: Known): Known =
+        call("GET", "/wait?revision=${encoded(known.revision)}&taps=${encoded(known.taps)}", null, LONG)
+
+    private fun encoded(text: String) = URLEncoder.encode(text, "UTF-8")
 
     private inline fun <reified T> call(method: String, path: String, body: String?, timeout: Int = SHORT): T {
         val answer = request(method, path, body, timeout)

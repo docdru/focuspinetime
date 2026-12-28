@@ -305,6 +305,44 @@ namespace {
     CHECK(e.GetView(At(7, 17)).phase == Phase::Idle && e.RecordCount() == 0);
   }
 
+  void TapsAreShared() {
+    // school-morning: the last step is the door
+    auto e = Morning();
+    CHECK(e.GetProgress(At(6, 59)) == Progress {});
+    CHECK(!e.MarkDone(At(6, 59), {monday, 420, 1}));
+    e.Tick(At(7, 20));
+    e.CompleteStep(At(7, 20), 1);
+    auto p = e.GetProgress(At(7, 20));
+    CHECK(p.date == monday && p.wake == 420 && p.done == 2 && p.asking == Progress::notAsking);
+    // Another day's or routine's taps change nothing, nor does a tap that is known
+    CHECK(!e.MarkDone(At(7, 20), {monday - 1, 420, 1}));
+    CHECK(!e.MarkDone(At(7, 20), {monday, 421, 1}));
+    CHECK(!e.MarkDone(At(7, 20), p));
+    CHECK(e.MarkDone(At(7, 20), {monday, 420, 1}));
+    CHECK(e.GetProgress(At(7, 20)).done == 3);
+    // Bits of steps and questions that this routine doesn't have
+    const auto dial = e.GetDial(At(7, 20));
+    e.MarkDone(At(7, 20), {monday, 420, 0xfff00000});
+    CHECK(e.GetDial(At(7, 20)) == dial && e.GetRewards().stars == 0);
+  }
+
+  void ATapElsewhereAnswersTheQuestion() {
+    auto e = Morning();
+    e.Tick(At(7, 0));
+    Moment t = At(7, 0, 1);
+    while (e.Tick(t) != Event::Ask) {
+      t.second++;
+    }
+    const auto asking = e.GetProgress(t).asking;
+    CHECK(asking != Progress::notAsking && e.GetView(t).phase == Phase::Ask);
+    CHECK(e.MarkDone(t, {monday, 420, 1U << asking}));
+    CHECK(e.GetProgress(t).asking == Progress::notAsking && e.GetView(t).phase == Phase::Run);
+    // The door on the tablet ends the routine here too, with one star
+    CHECK(e.MarkDone(t, {monday, 420, 0xfff}));
+    CHECK(e.GetProgress(t) == Progress {} && e.RecordCount() == 1 && e.GetRewards().stars == 1);
+    CHECK(!e.MarkDone(t, {monday, 420, 0xfff}) && e.RecordCount() == 1);
+  }
+
   void ClockChanges() {
     auto e = Morning();
     CHECK(e.Tick(At(3, 0)) == Event::None);
@@ -361,6 +399,8 @@ int main(int, char** argv) {
   ATapEndsTheSunrise();
   RestartKeepsProgress();
   NewPlanDuringARoutine();
+  TapsAreShared();
+  ATapElsewhereAnswersTheQuestion();
   ClockChanges();
   StreaksCountRoutineDays();
   std::puts("routine tests passed");

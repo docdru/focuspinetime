@@ -397,6 +397,12 @@ void NimbleController::NotifyBatteryLevel(uint8_t level) {
   }
 }
 
+void NimbleController::NotifyRoutineProgress() {
+  if (connectionHandle != BLE_HS_CONN_HANDLE_NONE) {
+    systemTask.routineService().NotifyProgress(connectionHandle);
+  }
+}
+
 void NimbleController::EnableRadio() {
   bleController.EnableRadio();
   bleController.Disconnect();

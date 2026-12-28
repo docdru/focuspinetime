@@ -38,6 +38,13 @@ private class FakeWatch(
 
     override suspend fun results() = results
 
+    /** The running routine: date, wake time and what is done. */
+    var date = 0
+    var done = 0L
+
+    override suspend fun progress(): ByteArray = ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN)
+        .putShort(date.toShort()).putShort(420).putInt(done.toInt()).put(-1).put(0).array()
+
     override suspend fun time(bytes: ByteArray) {
         time = bytes
     }
@@ -50,6 +57,11 @@ private class FakeWatch(
             1 -> { expected = value; received = ByteArray(0) }
             2 -> { assertEquals(received.size, value); received += bytes.copyOfRange(3, bytes.size) }
             3 -> { assertEquals(expected, received.size); plan = received }
+            5 -> {
+                assertEquals(9, bytes.size)
+                assertEquals(listOf(date, 420), ByteBuffer.wrap(bytes, 1, 4).order(ByteOrder.LITTLE_ENDIAN).let { listOf(it.short.toInt(), it.short.toInt()) })
+                done = done or ByteBuffer.wrap(bytes, 5, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong()
+            }
             4 -> { stars = value; if (bytes[3].toInt() == 1) streak = 0 }
         }
     }
@@ -130,6 +142,27 @@ class CoreTest {
         assertThrows(WrongFirmwareException::class.java) { runBlocking { Exchange.run(other, now) { _, _ -> wanted(school) } } }
     }
 
+    @Test fun tapsAddUp() {
+        val watch = FakeWatch(plan = school).apply { date = 20829; done = 0b001 }
+        val reports = mutableListOf<Long>()
+        val taps = runBlocking {
+            Exchange.shareTaps(watch) { p ->
+                assertEquals(Progress(20829, 420, p.done, 0xFF, false), p)
+                reports += p.done
+                Tapped(p.done or 0x1010, "t")
+            }
+        }
+        assertEquals("t", taps)
+        assertEquals(0x1011L, watch.done)
+        assertEquals(listOf(1L, 0x1011L), reports)
+        // No routine runs: nothing to write
+        watch.date = 0
+        watch.done = 0
+        val before = watch.writes
+        runBlocking { Exchange.shareTaps(watch) { Tapped(0x1010, "t") } }
+        assertEquals(before, watch.writes)
+    }
+
     // ---- Server ------------------------------------------------------------------------------
 
     private var http: HttpServer? = null
@@ -164,13 +197,17 @@ class CoreTest {
         val got = answering(200, answer).sync(0xFFFFFFFFL, byteArrayOf(1, 2))
         assertEquals(4294967295L, got.planId)
         assertArrayEquals(school, got.planBytes)
-        answering(200, """{"revision":"b"}""").wait("2027-01-11.1 x")
+        answering(200, """{"revision":"b","taps":"c"}""").wait(Known("2027-01-11.1 x", "t"))
+        answering(200, """{"done":3,"taps":"c"}""").progress(7, Progress(20829, 420, 1, 0xFF, false))
+        answering(200, """{"done":0,"taps":"c"}""").progress(0, null)
         answering(200, """{"token":"t","child":"Alice","untouched":true}""").pair("012345", "Phone", "1.0")
         answering(204, "").unpair()
         assertEquals(
             listOf(
                 """POST /api/device/watch Bearer secret {"plan_id":4294967295,"results":"AQI="}""",
-                "GET /api/device/wait?revision=2027-01-11.1+x Bearer secret ",
+                "GET /api/device/wait?revision=2027-01-11.1+x&taps=t Bearer secret ",
+                """POST /api/device/watch/progress Bearer secret {"plan_id":7,"connected":true,"date":20829,"done":1,"asking":255,"charging":false}""",
+                """POST /api/device/watch/progress Bearer secret {"plan_id":0,"connected":false,"date":0,"done":0,"asking":255,"charging":false}""",
                 """POST /api/device/pair Bearer secret {"code":"012345","name":"Phone","app_version":"1.0"}""",
                 "DELETE /api/device/pair Bearer secret ",
             ),
@@ -212,7 +249,8 @@ class CoreTest {
         assertEquals(id(watch.plan), end.planId)
         assertEquals(end.stars, watch.stars)
         assertTrue(watch.plan.size > 20)
-        assertEquals(end.revision, server.wait("old"))
+        val taps = runBlocking { Exchange.shareTaps(watch) { server.progress(end.planId, it) } }
+        assertEquals(Known(end.revision, taps), server.wait(Known("old", taps)))
         server.unpair()
         assertEquals(ServerException.Reason.REMOVED, failure(server))
     }

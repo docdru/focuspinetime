@@ -1,4 +1,5 @@
 #include "components/ble/RoutineService.h"
+#include "components/battery/BatteryController.h"
 #include "components/routine/RoutineController.h"
 #include <nrf_log.h>
 
@@ -14,13 +15,15 @@ namespace {
   constexpr ble_uuid128_t commandUuid {Uuid(1)};
   constexpr ble_uuid128_t statusUuid {Uuid(2)};
   constexpr ble_uuid128_t resultsUuid {Uuid(3)};
+  constexpr ble_uuid128_t progressUuid {Uuid(4)};
 
-  enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3, Stars = 4 };
+  enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3, Stars = 4, Done = 5 };
 
   constexpr int errorBase = 0x90;
   constexpr int errorSequence = 0x9F;
   constexpr size_t maxDataHeader = 3;
   constexpr size_t starsSize = 4;
+  constexpr size_t doneSize = 9;
 
   // Only a phone that was paired with the code on the watch's display may read or write
   constexpr ble_gatt_chr_flags readFlags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN;
@@ -37,12 +40,18 @@ namespace {
 
 constinit const ble_uuid128_t RoutineService::serviceUuid {Uuid(0)};
 
-RoutineService::RoutineService(RoutineController& routineController)
+RoutineService::RoutineService(RoutineController& routineController, const Battery& batteryController)
   : routineController {routineController},
+    batteryController {batteryController},
     characteristicDefinition {
       {.uuid = &commandUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = writeFlags, .val_handle = &commandHandle},
       {.uuid = &statusUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = readFlags, .val_handle = &statusHandle},
       {.uuid = &resultsUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = readFlags, .val_handle = &resultsHandle},
+      {.uuid = &progressUuid.u,
+       .access_cb = RoutineServiceCallback,
+       .arg = this,
+       .flags = readFlags | BLE_GATT_CHR_F_NOTIFY,
+       .val_handle = &progressHandle},
       {0}},
     serviceDefinition {{.type = BLE_GATT_SVC_TYPE_PRIMARY, .uuid = &serviceUuid.u, .characteristics = characteristicDefinition}, {0}} {
 }
@@ -80,7 +89,38 @@ int RoutineService::OnAccess(uint16_t attributeHandle, ble_gatt_access_ctxt* con
     uint8_t data[Routine::maxRecords * Routine::recordSize];
     return Append(context->om, data, routineController.CopyRecords(data));
   }
+  if (attributeHandle == progressHandle) {
+    const auto data = Progress();
+    return Append(context->om, data.data(), data.size());
+  }
   return BLE_ATT_ERR_UNLIKELY;
+}
+
+std::array<uint8_t, RoutineService::progressSize> RoutineService::Progress() const {
+  const auto p = routineController.GetProgress();
+  return {static_cast<uint8_t>(p.date),
+          static_cast<uint8_t>(p.date >> 8),
+          static_cast<uint8_t>(p.wake),
+          static_cast<uint8_t>(p.wake >> 8),
+          static_cast<uint8_t>(p.done),
+          static_cast<uint8_t>(p.done >> 8),
+          static_cast<uint8_t>(p.done >> 16),
+          static_cast<uint8_t>(p.done >> 24),
+          p.asking,
+          static_cast<uint8_t>(batteryController.IsPowerPresent() ? 1 : 0)};
+}
+
+void RoutineService::NotifyProgress(uint16_t connectionHandle) {
+  // Notifications have no permissions of their own: only to a phone that was paired
+  ble_gap_conn_desc connection;
+  if (ble_gap_conn_find(connectionHandle, &connection) != 0 || !connection.sec_state.authenticated) {
+    return;
+  }
+  const auto data = Progress();
+  auto* om = ble_hs_mbuf_from_flat(data.data(), data.size());
+  if (om != nullptr) {
+    ble_gattc_notify_custom(connectionHandle, progressHandle, om);
+  }
 }
 
 int RoutineService::OnCommand(os_mbuf* om) {
@@ -129,6 +169,15 @@ int RoutineService::OnCommand(os_mbuf* om) {
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
       }
       routineController.SetStars(value, clearStreak != 0);
+      return 0;
+    }
+    case Command::Done: {
+      uint8_t data[doneSize];
+      if (size != doneSize || os_mbuf_copydata(om, 0, doneSize, data) != 0) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+      }
+      const uint32_t done = data[5] | (data[6] << 8) | (data[7] << 16) | (static_cast<uint32_t>(data[8]) << 24);
+      routineController.MarkDone({.date = static_cast<uint16_t>(value), .wake = static_cast<uint16_t>(data[3] | (data[4] << 8)), .done = done});
       return 0;
     }
   }

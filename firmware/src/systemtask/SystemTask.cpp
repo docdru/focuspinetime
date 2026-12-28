@@ -75,7 +75,7 @@ SystemTask::SystemTask(Drivers::SpiMaster& spi,
     touchHandler {touchHandler},
     buttonHandler {buttonHandler},
     routineController {dateTimeController, fs},
-    routineBleService {routineController},
+    routineBleService {routineController, batteryController},
     nimbleController(*this,
                      bleController,
                      dateTimeController,
@@ -397,6 +397,9 @@ void SystemTask::Work() {
       if (routineController.Tick()) {
         GoToRunning();
         displayApp.PushMessage(Pinetime::Applications::Display::Messages::RoutineUpdate);
+      }
+      if (routineController.ProgressChanged()) {
+        nimbleController.NotifyRoutineProgress();
       }
       if (nrf_gpio_pin_read(PinMap::Button) == 0) {
         watchdog.Reload();

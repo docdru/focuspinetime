@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
@@ -12,6 +13,7 @@ import app.focuspinetime.core.Protocol
 import app.focuspinetime.core.WatchLink
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
 
@@ -22,12 +24,17 @@ class GattException(val status: Int) : Exception("GATT status $status")
 @SuppressLint("MissingPermission") // Bridge checks it
 class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
     private class Event(val kind: Kind, val status: Int, val value: ByteArray = ByteArray(0), val number: Int = 0)
-    private enum class Kind { CONNECTED, DISCONNECTED, MTU, SERVICES, READ, WRITE }
+    private enum class Kind { CONNECTED, DISCONNECTED, MTU, SERVICES, READ, WRITE, SUBSCRIBED }
 
     private lateinit var gatt: BluetoothGatt
 
     override var maxWrite = 20
         private set
+
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+
+    /** Receives when something was tapped on the watch, after [subscribe]. Closed when the connection ends. */
+    val taps: ReceiveChannel<Unit> get() = changes
 
     private suspend fun await(kind: Kind, timeoutMs: Long = 15_000): Event = try {
         withTimeout(timeoutMs) {
@@ -73,6 +80,15 @@ class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
         await(Kind.WRITE)
     }
 
+    suspend fun subscribe() {
+        val characteristic = find(Protocol.SERVICE, Protocol.PROGRESS)
+        check(gatt.setCharacteristicNotification(characteristic, true))
+        val descriptor = characteristic.getDescriptor(NOTIFICATIONS) ?: throw GattException(NOT_THERE)
+        check(gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS)
+        await(Kind.SUBSCRIBED)
+    }
+
+    override suspend fun progress() = read(Protocol.SERVICE, Protocol.PROGRESS)
     override suspend fun status() = read(Protocol.SERVICE, Protocol.STATUS)
     override suspend fun results() = read(Protocol.SERVICE, Protocol.RESULTS)
     override suspend fun command(bytes: ByteArray) = write(Protocol.SERVICE, Protocol.COMMAND, bytes)
@@ -94,6 +110,9 @@ class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
         const val LINK_LOST = -1
         const val NOT_THERE = -2
 
+        /** The standard descriptor that switches notifications on. */
+        private val NOTIFICATIONS: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
         /** @param patient wait until the watch comes near, as long as [timeoutMs]; otherwise it has to be near now */
         suspend fun connect(context: Context, device: BluetoothDevice, patient: Boolean, timeoutMs: Long): Gatt {
             val events = Channel<Event>(Channel.UNLIMITED)
@@ -101,6 +120,7 @@ class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
             connection.gatt = device.connectGatt(context, patient, object : BluetoothGattCallback() {
                 override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                     val connected = newState == BluetoothProfile.STATE_CONNECTED
+                    if (!connected) connection.changes.close()
                     events.trySend(Event(if (connected) Kind.CONNECTED else Kind.DISCONNECTED, BluetoothGatt.GATT_SUCCESS))
                 }
 
@@ -110,6 +130,16 @@ class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
 
                 override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
                     events.trySend(Event(Kind.SERVICES, status))
+                }
+
+                override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                    events.trySend(Event(Kind.SUBSCRIBED, status))
+                }
+
+                override fun onCharacteristicChanged(
+                    gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray,
+                ) {
+                    connection.changes.trySend(Unit)
                 }
 
                 override fun onCharacteristicRead(

@@ -400,6 +400,39 @@ bool Engine::Answer(Moment now, bool yes) {
   return true;
 }
 
+bool Engine::MarkDone(Moment now, const Progress& progress) {
+  const auto entry = RunningEntry(now);
+  if (!entry || !BelongsTo(*entry) || progress.date != entry->date || progress.wake != entry->wake) {
+    return false;
+  }
+  bool changed = false;
+  for (uint8_t i = 0; i < entry->questionCount; i++) {
+    const uint8_t item = maxSteps + i;
+    if ((progress.done & (1U << item)) != 0 && !IsDone(item)) {
+      doneQuestions |= 1 << i;
+      if (asking == item) {
+        asking = none;
+      }
+      changed = true;
+    }
+  }
+  // In order, because the last one ends the routine
+  for (uint8_t i = 0; i < entry->stepCount; i++) {
+    if ((progress.done & (1U << i)) != 0) {
+      changed |= CompleteStep(now, i);
+    }
+  }
+  return changed;
+}
+
+Progress Engine::GetProgress(Moment now) const {
+  const auto entry = RunningEntry(now);
+  if (!entry || !BelongsTo(*entry)) {
+    return {};
+  }
+  return {entry->date, entry->wake, doneSteps | (static_cast<uint32_t>(doneQuestions) << maxSteps), asking};
+}
+
 void Engine::Finish(const Entry& entry, Moment now) {
   const bool star = now.second <= entry.leave * 60U;
   AddRecord({entry.date,

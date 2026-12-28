@@ -8,6 +8,7 @@ interface WatchLink {
     val maxWrite: Int
     suspend fun status(): ByteArray
     suspend fun results(): ByteArray
+    suspend fun progress(): ByteArray
     suspend fun command(bytes: ByteArray)
     suspend fun time(bytes: ByteArray)
 }
@@ -44,6 +45,21 @@ object Exchange {
             if (!sameStars && status(watch).stars == before.stars) {
                 watch.command(Protocol.setStars(wanted.stars, endStreak = wanted.streak == 0))
             }
+        }
+        throw NotKeptException()
+    }
+
+    /**
+     * Brings the taps of the watch and the tablet together.
+     * @param report asks the server, see [Server.progress]
+     * @return the server's token for what is tapped now
+     */
+    suspend fun shareTaps(watch: WatchLink, report: suspend (Progress) -> Tapped): String {
+        repeat(ROUNDS) {
+            val here = Protocol.decodeProgress(watch.progress()) ?: throw WrongFirmwareException()
+            val all = report(here)
+            if (here.date == 0 || all.done and here.done.inv() == 0L) return all.taps
+            watch.command(Protocol.setDone(here, all.done))
         }
         throw NotKeptException()
     }

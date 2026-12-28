@@ -135,6 +135,25 @@ bool RoutineController::Answer(bool yes) {
   return changed;
 }
 
+void RoutineController::MarkDone(const Routine::Progress& progress) {
+  const auto now = Now();
+  Lock lock(mutex);
+  resultsChanged |= engine.MarkDone(now, progress);
+}
+
+Routine::Progress RoutineController::GetProgress() {
+  const auto now = Now();
+  Lock lock(mutex);
+  return engine.GetProgress(now);
+}
+
+bool RoutineController::ProgressChanged() {
+  const auto progress = GetProgress();
+  const bool changed = progress != lastProgress;
+  lastProgress = progress;
+  return changed;
+}
+
 void RoutineController::SetStars(uint16_t stars, bool clearStreak) {
   Lock lock(mutex);
   engine.SetStars(stars, clearStreak);

@@ -136,6 +136,16 @@ namespace Pinetime {
         uint16_t finishedAt; // minutes after midnight
       };
 
+      /** The running routine, to share taps with the tablet. No date = none runs. */
+      struct Progress {
+        static constexpr uint8_t notAsking = 0xff;
+        uint16_t date = 0;
+        uint16_t wake = 0;
+        uint32_t done = 0;          // bit 0 = first step, bit maxSteps = first question
+        uint8_t asking = notAsking; // number of the bit it is about
+        bool operator==(const Progress&) const = default;
+      };
+
       uint32_t Crc32(const uint8_t* data, size_t size);
 
       /** The rules are those of RoutineEngine and Planner in MorningRoutine, so that watch and tablet agree. */
@@ -166,6 +176,9 @@ namespace Pinetime {
         /** The last step is going out of the door: it ends the routine. */
         bool CompleteStep(Moment now, uint8_t index);
         bool Answer(Moment now, bool yes);
+        /** What was tapped on another device. @param progress asking is ignored; ignored entirely if this routine doesn't run */
+        bool MarkDone(Moment now, const Progress& progress);
+        Progress GetProgress(Moment now) const;
 
         View GetView(Moment now) const;
         Dial GetDial(Moment now) const;

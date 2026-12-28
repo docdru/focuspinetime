@@ -67,6 +67,7 @@ with the six-digit code shown on the watch.
 | `7a1c0001-…` | write with response | a command, see below |
 | `7a1c0002-…` | read | version (1), number of entries (1), plan id (4), number of results (1), stars (2), streak (2), best streak (2) |
 | `7a1c0003-…` | read | results |
+| `7a1c0004-…` | read, notify | the running routine: date (2), wake time (2), done (4), being asked (1), 1 = on the charger (1) |
 
 | Command | Bytes after the command byte |
 |---|---|
@@ -74,6 +75,10 @@ with the six-digit code shown on the watch.
 | `02` data | offset (2), bytes. Offsets have no gaps |
 | `03` commit | none. The write fails with an error if the plan is not valid |
 | `04` stars | new number of stars (2), 1 = also end the streak (1) |
+| `05` done | date (2), wake time (2), done (4): what was tapped on the tablet. Never undoes a tap; ignored if that routine doesn't run |
+
+In *done*, bit 0 is the first step and bit 12 the first question of the plan. *Being asked* is the number of such a
+bit, `FF` = nothing. Without a running routine, date, wake time and done are 0. The watch notifies after each change.
 
 Errors are ATT application errors: `0x90` + 1 size, 2 magic, 3 version, 4 checksum, 5 entry, 6 order,
 and `0x9F` for a command out of sequence. (`0x80` to `0x8F` would mix with Android's own error numbers.)

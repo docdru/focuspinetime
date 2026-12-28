@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.util.Log
 import app.focuspinetime.core.Exchange
+import app.focuspinetime.core.Known
 import app.focuspinetime.core.NotKeptException
 import app.focuspinetime.core.Protocol
 import app.focuspinetime.core.Server
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDateTime
 import kotlin.time.Duration.Companion.minutes
@@ -110,6 +113,7 @@ class Bridge(private val context: Context, private val store: Store) {
             try {
                 gatt.discover()
                 if (!gatt.has(Protocol.SERVICE)) throw WrongFirmwareException()
+                gatt.subscribe()
                 whileConnected(server, gatt) {
                     pause.reset()
                     problem = null
@@ -125,6 +129,8 @@ class Bridge(private val context: Context, private val store: Store) {
                 problem = Problem.Watch.FAILED
             } finally {
                 gatt.close()
+                // Not waited for. If it fails, the server notices the silence.
+                requests.launch { runCatching { server.progress(0, null) } }
             }
             current.value = Status(Phase.WAITING_FOR_WATCH, problem)
             pause.sleep()
@@ -158,13 +164,23 @@ class Bridge(private val context: Context, private val store: Store) {
         }
     }
 
-    /** Returns when the server or the watch has something new, and once an hour to set the watch's time. */
+    /**
+     * Passes taps on in both directions. Returns when there is something else that is new, on the
+     * server or the watch, and once an hour to set the watch's time.
+     */
     private suspend fun awaitChange(server: Server, gatt: Gatt, last: Wanted) {
-        val known = Exchange.status(gatt)
+        val status = Exchange.status(gatt)
         val since = TimeSource.Monotonic.markNow()
         while (since.elapsedNow() < 60.minutes) {
-            if (request { server.wait(last.revision) } != last.revision) return
-            if (Exchange.status(gatt) != known) return
+            // The server takes this for a sign of life too: while it comes, only the watch asks "is it done?"
+            val taps = Exchange.shareTaps(gatt) { p -> request { server.progress(status.planId, p) } }
+            if (Exchange.status(gatt) != status) return // out of the door
+            val waiting = requests.async { server.wait(Known(last.revision, taps)) }
+            val revision = select {
+                waiting.onAwait { it.revision }
+                gatt.taps.onReceiveCatching { if (it.isClosed) throw GattException(Gatt.LINK_LOST) else last.revision }
+            }
+            if (revision != last.revision) return
         }
     }
 

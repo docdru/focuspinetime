@@ -7,9 +7,10 @@
 - **The child's screens have no words**, only pictures and numbers. Nothing on them can be broken by tapping around.
 - **No distractions.** The watch has a clock and the routines, and no other app, game, notification or menu, not even
   behind the parent gate.
-- **The watch must work without the phone.** The phone plans, the watch plays.
+- **The watch must work without the phone.** The server plans, the watch plays, the bridge app only carries.
 - **The protocol is shared by devices that update separately.** Never renumber icon ids or colors. A change to the
   format needs a new version number, `protocol/PROTOCOL.md`, and new test data in `protocol/vectors/`.
+  The server in docdru/MorningRoutine has a copy of the icons and test data (`server/`), which needs the same change.
 - `firmware/` follows InfiniTime (git subtree). Keep changes to its files small, and put new things in new files, so
   that a newer InfiniTime can be merged.
 
@@ -19,7 +20,7 @@
 |---|---|
 | Routine engine | `tests/firmware/run.sh` |
 | Firmware | `tools/build_firmware.sh` |
-| Phone app | `cd companion && ./gradlew :core:test :app:lintDebug :app:assembleDebug` |
+| Bridge app | `cd companion && ./gradlew :core:test :app:lintDebug :app:assembleDebug` |
 
-The routine rules live in `firmware/src/components/routine/Routine.cpp`, the calendar rules in
-`companion/core/`. Both have tests; new rules need a new case.
+The routine rules live in `firmware/src/components/routine/Routine.cpp`, the calendar rules on
+the server. Both have tests; new rules need a new case.

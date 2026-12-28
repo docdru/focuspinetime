@@ -1,16 +1,17 @@
 # Watch protocol, version 2
 
-The phone does the planning and sends finished timelines; the watch plays them and works without the phone.
+The server does the planning and a phone nearby hands over finished timelines.
+The watch plays them and works without the phone.
 All numbers are little endian. Dates are days since 1970-01-01, times are minutes after local midnight.
 
-## Plan (phone to watch, at most 1536 bytes)
+## Plan (to the watch, at most 1536 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | `FP` |
 | 2 | 1 | format version, 2 |
 | 3 | 1 | number of entries, 0 to 28 |
-| 4 | 4 | plan id, chosen by the phone; lets it check which plan the watch has |
+| 4 | 4 | plan id, chosen by the server; lets it check which plan the watch has |
 | 8 | 1 | flags: bit 0 = reminders spread evenly instead of closer together towards the end of a step |
 | 9 | 1 | minutes of sunrise after wake time, 0 to 60 |
 | 10 | 1 | minutes until a question is asked again after "not yet", 1 to 60 |
@@ -41,7 +42,7 @@ The watch rejects a plan that breaks any rule and keeps the old one.
 
 Colors, in order: `B79CF0` `F59A4A` `6DB3F2` `8BD16A` `4CC9B0` `F2766B` `F48FB1` `F5C542` (as in MorningRoutine).
 
-## Results (watch to phone)
+## Results (from the watch)
 
 The last 16 routines, oldest first, 10 bytes each:
 
@@ -82,5 +83,5 @@ encrypted link on this firmware.
 
 ## Test data
 
-[vectors/](vectors/) holds plans as JSON with their bytes. The firmware and the phone app both test against
+[vectors/](vectors/) holds plans as JSON with their bytes. The firmware, the server and the bridge app test against
 them, so the two sides can't drift apart. `tools/make_plan.py` writes them.

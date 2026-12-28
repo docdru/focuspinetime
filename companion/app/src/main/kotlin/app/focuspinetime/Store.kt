@@ -2,8 +2,6 @@ package app.focuspinetime
 
 import android.util.AtomicFile
 import android.util.Log
-import app.focuspinetime.core.Result
-import app.focuspinetime.core.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -12,18 +10,23 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 @Serializable
+data class ServerAccess(val address: String, val token: String) {
+    override fun toString() = "ServerAccess" // never in a log
+}
+
+@Serializable
 data class State(
-    val settings: Settings = Settings(),
+    val server: ServerAccess? = null,
+    val child: String = "",
     /** Bluetooth address, null = no watch yet. */
     val watch: String? = null,
-    /** The plan the watch has. */
-    val sentPlanId: Int? = null,
-    /** Milliseconds since 1970. */
-    val lastContact: Long? = null,
-    val results: List<Result> = emptyList(),
-)
+    /** When the watch last had everything from the server, in milliseconds since 1970. */
+    val upToDateAt: Long? = null,
+) {
+    val complete get() = server != null && watch != null
+}
 
-/** Everything the app remembers, in one private file. */
+/** Everything the app remembers, in one private file that is not part of backups. */
 class Store(file: File) {
     private val file = AtomicFile(file)
     private val json = Json { ignoreUnknownKeys = true }
@@ -50,7 +53,7 @@ class Store(file: File) {
         return try {
             json.decodeFromString<State>(file.readFully().decodeToString())
         } catch (e: Exception) {
-            Log.e("Store", "Can't read the settings, starting over", e)
+            Log.e("Store", "Can't read the file, starting over: ${e.javaClass.simpleName}")
             State()
         }
     }

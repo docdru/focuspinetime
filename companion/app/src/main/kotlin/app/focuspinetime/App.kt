@@ -1,7 +1,7 @@
 package app.focuspinetime
 
 import android.app.Application
-import androidx.work.Constraints
+import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -12,27 +12,24 @@ import java.util.concurrent.TimeUnit
 class App : Application() {
     lateinit var store: Store
         private set
-    lateinit var sync: Sync
+    lateinit var bridge: Bridge
         private set
 
     override fun onCreate() {
         super.onCreate()
         store = Store(filesDir.resolve("state.json"))
-        sync = Sync(this, store)
-        // The watch gets 14 days at a time and loses a few seconds a day, so it needs the phone now and then
+        bridge = Bridge(this, store)
+        // In case Android stopped the service, and to try again soon after a long time without the server
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "sync", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
-                .build(),
+            "sync", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<StartWorker>(30, TimeUnit.MINUTES).build(),
         )
     }
 }
 
-/** Out of reach is normal here (child at school); the next run tries again. */
-class SyncWorker(context: android.content.Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class StartWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        (applicationContext as App).sync.send(quiet = true)
+        BridgeService.start(applicationContext)
         return Result.success()
     }
 }

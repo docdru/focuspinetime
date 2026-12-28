@@ -1,114 +1,219 @@
 package app.focuspinetime.core
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.LocalDateTime
+import java.util.Base64
+
+/** The watch's side of the protocol, as firmware/src/components/ble/RoutineService.cpp has it. */
+private class FakeWatch(
+    override val maxWrite: Int = 244,
+    var plan: ByteArray = vector("empty"),
+    var stars: Int = 0,
+    var streak: Int = 0,
+) : WatchLink {
+    var time: ByteArray? = null
+    var writes = 0
+    var results = ByteArray(0)
+    var onStatus: (Int) -> Unit = {}
+    private var reads = 0
+    private var expected = 0
+    private var received = ByteArray(0)
+
+    override suspend fun status(): ByteArray {
+        onStatus(++reads)
+        return ByteBuffer.allocate(13).order(ByteOrder.LITTLE_ENDIAN).put(2).put(plan[3]).put(plan, 4, 4)
+            .put((results.size / 10).toByte()).putShort(stars.toShort()).putShort(streak.toShort()).putShort(9).array()
+    }
+
+    override suspend fun results() = results
+
+    override suspend fun time(bytes: ByteArray) {
+        time = bytes
+    }
+
+    override suspend fun command(bytes: ByteArray) {
+        assertTrue(bytes.size <= maxWrite)
+        writes++
+        val value = if (bytes.size > 2) (bytes[1].toInt() and 0xFF) or ((bytes[2].toInt() and 0xFF) shl 8) else 0
+        when (bytes[0].toInt()) {
+            1 -> { expected = value; received = ByteArray(0) }
+            2 -> { assertEquals(received.size, value); received += bytes.copyOfRange(3, bytes.size) }
+            3 -> { assertEquals(expected, received.size); plan = received }
+            4 -> { stars = value; if (bytes[3].toInt() == 1) streak = 0 }
+        }
+    }
+}
+
+private fun vector(name: String): ByteArray =
+    CoreTest::class.java.getResourceAsStream("/vectors/$name.bin")!!.use { it.readBytes() }
+
+private fun id(plan: ByteArray) = ByteBuffer.wrap(plan, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+
+private fun wanted(plan: ByteArray, stars: Int = 0, streak: Int = 0) =
+    Wanted("Alice", id(plan), Base64.getEncoder().encodeToString(plan), stars, streak, "r1")
 
 class CoreTest {
-    private fun resource(name: String) = checkNotNull(javaClass.getResourceAsStream("/vectors/$name")).readBytes()
+    private val now = LocalDateTime.of(2027, 1, 11, 7, 5, 30)
+    private val school = vector("school-morning")
 
-    private fun checkVector(name: String) {
-        val json = Json.parseToJsonElement(resource("$name.json").decodeToString()).jsonObject
-        val entries = json.getValue("entries").jsonArray.map { it.jsonObject }.map { e ->
-            val (h, m) = e.getValue("start").jsonPrimitive.content.split(":").map(String::toInt)
-            Entry(LocalDate.parse(e.getValue("date").jsonPrimitive.content), h * 60 + m, e.getValue("steps").jsonArray.map {
-                val s = it.jsonObject
-                fun number(key: String) = s[key]?.jsonPrimitive?.int ?: 0
-                Step(s.getValue("icon").jsonPrimitive.content, number("minutes"), number("reminders"), number("color"))
-            })
+    // ---- Exchange ----------------------------------------------------------------------------
+
+    @Test fun planAndStarsGoToTheWatchAndTheServerHearsOfIt() {
+        for (maxWrite in listOf(20, 244)) {
+            val watch = FakeWatch(maxWrite, streak = 2)
+            watch.results = ByteArray(20) { it.toByte() }
+            val reported = mutableListOf<Long>()
+            val end = runBlocking {
+                Exchange.run(watch, now) { planId, results ->
+                    assertArrayEquals(watch.results, results)
+                    reported += planId
+                    wanted(school, stars = 7)
+                }
+            }
+            assertArrayEquals(school, watch.plan)
+            assertEquals(listOf(7, 0), listOf(watch.stars, watch.streak))
+            assertEquals(listOf(id(vector("empty")), id(school)), reported)
+            assertEquals("r1", end.revision)
+            assertArrayEquals(byteArrayOf(0xEB.toByte(), 7, 1, 11, 7, 5, 30, 1, 0, 0), watch.time)
         }
-        assertArrayEquals(resource("$name.bin"), Protocol.encodePlan(entries, json.getValue("planId").jsonPrimitive.int))
     }
 
-    @Test fun `encodes the shared test vectors`() {
-        checkVector("school-morning")
-        checkVector("empty")
+    @Test fun nothingIsWrittenWhenNothingChanged() {
+        val watch = FakeWatch(plan = school, stars = 3, streak = 1)
+        runBlocking { Exchange.run(watch, now) { _, _ -> wanted(school, stars = 3, streak = 1) } }
+        assertEquals(0, watch.writes)
     }
 
-    private val monday = LocalDate.of(2027, 1, 11)
-
-    @Test fun `routine ends at leave time`() {
-        val e = Planner.day(monday, Settings()).entry!!
-        assertEquals("07:05", e.start.hhmm())
-        assertEquals("07:50", e.leave.hhmm())
-    }
-
-    @Test fun `days off`() {
-        val s = Settings(skipped = setOf("2027-01-12"), holidays = listOf(DateRange("2027-01-13", "2027-01-14")))
-        val off = Planner.days(monday, s).map { it.off }
-        assertEquals(listOf(null, DayOff.SKIPPED, DayOff.HOLIDAY, DayOff.HOLIDAY, null, DayOff.WEEKDAY, DayOff.WEEKDAY), off.take(7))
-        assertEquals(DayOff.TOO_LONG, Planner.day(monday, Settings(week = mapOf(1 to DaySchedule(leave = 30)))).off)
-        assertEquals(DayOff.NO_STEPS, Planner.day(monday, Settings(steps = emptyList())).off)
-    }
-
-    @Test fun `public holidays`() {
-        for (d in listOf("2027-01-01", "2027-03-26", "2027-03-29", "2027-05-06", "2027-05-17", "2028-04-14")) {
-            assertTrue(d, Planner.isPublicHoliday(LocalDate.parse(d)))
+    @Test fun aStarEarnedMeanwhileIsNotLost() {
+        val watch = FakeWatch(plan = school, stars = 3, streak = 1)
+        // Reads: 1 firmware, 2 before asking the server, 3 before writing the stars
+        watch.onStatus = { if (it == 3) { watch.stars++; watch.streak++; watch.results = ByteArray(10) } }
+        runBlocking {
+            Exchange.run(watch, now) { _, results -> wanted(school, stars = if (results.isEmpty()) 5 else 6, streak = 2) }
         }
-        assertTrue(!Planner.isPublicHoliday(monday))
+        assertEquals(6, watch.stars)
+        assertEquals(2, watch.streak)
     }
 
-    @Test fun `steps for some weekdays only`() {
-        val s = Settings(steps = defaultSteps() + Step("swim", 4, weekdays = setOf(3)))
-        assertEquals(6, Planner.day(monday, s).entry!!.steps.size)
-        assertEquals(7, Planner.day(monday.plusDays(2), s).entry!!.steps.size)
+    @Test fun aWatchThatForgetsDoesNotLoopForever() {
+        val forgetful = object : WatchLink by FakeWatch() {
+            override suspend fun command(bytes: ByteArray) = Unit
+        }
+        assertThrows(NotKeptException::class.java) { runBlocking { Exchange.run(forgetful, now) { _, _ -> wanted(school) } } }
     }
 
-    @Test fun `biggest plan fits on the watch`() {
-        val s = Settings(
-            week = (1..7).associateWith { DaySchedule(leave = 23 * 60) }, publicHolidays = false,
-            steps = List(Protocol.MAX_STEPS) { Step("teeth", minutes = 5) },
+    @Test fun withoutTheServerTheWatchStillGetsTheTime() {
+        val watch = FakeWatch()
+        assertThrows(ServerException::class.java) {
+            runBlocking { Exchange.run(watch, now) { _, _ -> throw ServerException(ServerException.Reason.OFFLINE) } }
+        }
+        assertEquals(10, watch.time?.size)
+    }
+
+    @Test fun otherFirmwareIsLeftAlone() {
+        assertNull(Protocol.decodeStatus(byteArrayOf(1, 0, 0, 0, 0, 0, 0)))
+        val other = object : WatchLink by FakeWatch() {
+            override suspend fun status() = ByteArray(13) { 1 }
+            override suspend fun time(bytes: ByteArray) = error("must not be written")
+        }
+        assertThrows(WrongFirmwareException::class.java) { runBlocking { Exchange.run(other, now) { _, _ -> wanted(school) } } }
+    }
+
+    // ---- Server ------------------------------------------------------------------------------
+
+    private var http: HttpServer? = null
+    private val seen = mutableListOf<String>()
+
+    @After fun stop() {
+        http?.stop(0)
+    }
+
+    private fun answering(status: Int, body: String, headers: Map<String, String> = emptyMap()): Server {
+        http?.stop(0)
+        http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                seen += "${x.requestMethod} ${x.requestURI} ${x.requestHeaders.getFirst("Authorization")} " +
+                    x.requestBody.readBytes().decodeToString()
+                headers.forEach { (k, v) -> x.responseHeaders.add(k, v) }
+                val bytes = body.encodeToByteArray()
+                x.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+                x.responseBody.use { it.write(bytes) }
+            }
+            start()
+        }
+        return Server("http://127.0.0.1:${http!!.address.port}", "secret")
+    }
+
+    private fun failure(server: Server) =
+        assertThrows(ServerException::class.java) { server.sync(1, ByteArray(0)) }.reason
+
+    @Test fun requests() {
+        val plan = Base64.getEncoder().encodeToString(school)
+        val answer = """{"child":"Alice","plan_id":4294967295,"plan":"$plan","stars":3,"streak":1,"revision":"a.1","new":1}"""
+        val got = answering(200, answer).sync(0xFFFFFFFFL, byteArrayOf(1, 2))
+        assertEquals(4294967295L, got.planId)
+        assertArrayEquals(school, got.planBytes)
+        answering(200, """{"revision":"b"}""").wait("2027-01-11.1 x")
+        answering(200, """{"token":"t","child":"Alice","untouched":true}""").pair("012345", "Phone", "1.0")
+        answering(204, "").unpair()
+        assertEquals(
+            listOf(
+                """POST /api/device/watch Bearer secret {"plan_id":4294967295,"results":"AQI="}""",
+                "GET /api/device/wait?revision=2027-01-11.1+x Bearer secret ",
+                """POST /api/device/pair Bearer secret {"code":"012345","name":"Phone","app_version":"1.0"}""",
+                "DELETE /api/device/pair Bearer secret ",
+            ),
+            seen,
         )
-        assertTrue(Protocol.encodePlan(Planner.entries(monday, s)).size <= 1024)
     }
 
-    @Test fun `transfer has no gaps`() {
-        val plan = resource("school-morning.bin")
-        val writes = Protocol.transfer(plan, 20)
-        assertArrayEquals(byteArrayOf(1, plan.size.toByte(), 0), writes.first())
-        assertArrayEquals(byteArrayOf(3), writes.last())
-        val data = writes.drop(1).dropLast(1)
-        assertTrue(data.all { it.size <= 20 })
-        assertEquals(plan.toList(), data.flatMap { it.drop(3) })
-        assertEquals(17, data[1][1].toInt())
+    @Test fun failures() {
+        assertEquals(ServerException.Reason.REMOVED, failure(answering(401, """{"reason":"device_unknown","params":{}}""")))
+        assertEquals(ServerException.Reason.WRONG_CODE, failure(answering(401, """{"reason":"wrong_code","params":{}}""")))
+        assertEquals(ServerException.Reason.TOO_MANY_TRIES, failure(answering(429, "{}")))
+        assertEquals(ServerException.Reason.FAILED, failure(answering(422, """{"reason":"bad_results","params":{}}""")))
+        assertEquals(ServerException.Reason.OFFLINE, failure(answering(502, "<html>")))
+        assertEquals(ServerException.Reason.NOT_THE_SERVER, failure(answering(200, "<html>hello</html>")))
+        assertEquals(ServerException.Reason.NOT_THE_SERVER, failure(answering(404, "<html>")))
+        assertEquals(ServerException.Reason.NOT_THE_SERVER, failure(answering(200, "x".repeat(200_000))))
+        // A redirect is not followed, so the token stays with the address it is for.
+        assertEquals(ServerException.Reason.NOT_THE_SERVER, failure(answering(302, "", mapOf("Location" to "http://127.0.0.1:1/"))))
+        val gone = answering(200, "{}")
+        http!!.stop(0)
+        assertEquals(ServerException.Reason.OFFLINE, failure(gone))
     }
 
-    @Test fun `plan id follows the content`() {
-        val a = Planner.entries(monday, Settings())
-        assertEquals(Protocol.planId(a), Protocol.planId(Planner.entries(monday, Settings())))
-        assertNotEquals(Protocol.planId(a), Protocol.planId(Planner.entries(monday, Settings(steps = defaultSteps().drop(1)))))
+    @Test fun addresses() {
+        assertEquals("https://morning.example.org", Server.normalized(" Morning.example.org/ "))
+        assertEquals("https://morning.example.org:8443", Server.normalized("https://morning.example.org:8443/x?y"))
+        for (bad in listOf("", "http://morning.example.org", "https://a:b@example.org", "two words", "https://")) {
+            assertThrows(ServerException::class.java) { Server.normalized(bad) }
+        }
     }
 
-    @Test fun `reads status and results`() {
-        assertEquals(WatchStatus(1, 3, 0x12345678, 2), Protocol.decodeStatus(byteArrayOf(1, 3, 0x78, 0x56, 0x34, 0x12, 2)))
-        val day = monday.toEpochDay().toInt()
-        val star = byteArrayOf(day.toByte(), (day shr 8).toByte(), 0xA9.toByte(), 1, 6, 3, 0x3F, 0, 0xCC.toByte(), 1)
-        val open = byteArrayOf((day + 1).toByte(), (day shr 8).toByte(), 0xA9.toByte(), 1, 6, 0, 3, 0, -1, -1)
-        val results = Protocol.decodeResults(star + open)
-        assertEquals(Result("2027-01-11", 425, 6, 6, true, 460), results[0])
-        assertEquals(Result("2027-01-12", 425, 6, 2, false, null), results[1])
-        assertEquals(results, mergeResults(results, results.take(1)))
-    }
-
-    @Test fun `current time`() {
-        assertArrayEquals(
-            byteArrayOf(0xEB.toByte(), 7, 1, 11, 7, 5, 9, 1, 0x80.toByte(), 0),
-            Protocol.currentTime(LocalDateTime.of(2027, 1, 11, 7, 5, 9, 500_000_000)),
-        )
-    }
-
-    @Test fun `every picture has a name`() {
-        assertEquals(36, Icons.steps.size)
-        assertTrue(Icons.steps.all { it.en.isNotBlank() && it.de.isNotBlank() })
-        assertTrue(defaultSteps().all { Icons[it.icon].key == it.icon })
+    /** Against a real server, only when asked for: TEST_SERVER=http://127.0.0.1:8099 TEST_CODE=123456 */
+    @Test fun realServer() {
+        val address = System.getenv("TEST_SERVER") ?: return
+        val token = Server(address).pair(System.getenv("TEST_CODE"), "Test bridge", "1").token
+        val server = Server(address, token)
+        val watch = FakeWatch(stars = 5)
+        val end = runBlocking { Exchange.run(watch, now) { id, results -> server.sync(id, results) } }
+        assertEquals(id(watch.plan), end.planId)
+        assertEquals(end.stars, watch.stars)
+        assertTrue(watch.plan.size > 20)
+        assertEquals(end.revision, server.wait("old"))
+        server.unpair()
+        assertEquals(ServerException.Reason.REMOVED, failure(server))
     }
 }

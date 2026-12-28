@@ -26,14 +26,6 @@ android {
     lint { abortOnError = true }
 }
 
-// The pictures: the same font file as on the watch
-val pictureFont = tasks.register<Sync>("pictureFont") {
-    from(rootDir.resolve("../firmware/src/displayapp/fonts/kids-icons")) { include("*.ttf") }
-    into(layout.buildDirectory.dir("generated/pictures"))
-}
-android.sourceSets["main"].assets.directories.add(layout.buildDirectory.dir("generated/pictures").get().asFile.path)
-tasks.named("preBuild") { dependsOn(pictureFont) }
-
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))

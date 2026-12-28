@@ -8,6 +8,8 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
+import app.focuspinetime.core.Protocol
+import app.focuspinetime.core.WatchLink
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
@@ -17,15 +19,14 @@ import java.util.UUID
 class GattException(val status: Int) : Exception("GATT status $status")
 
 /** One Bluetooth connection with suspending calls. Use from one coroutine at a time. */
-@SuppressLint("MissingPermission") // Sync checks it
-class Gatt private constructor(private val events: Channel<Event>) {
+@SuppressLint("MissingPermission") // Bridge checks it
+class Gatt private constructor(private val events: Channel<Event>) : WatchLink {
     private class Event(val kind: Kind, val status: Int, val value: ByteArray = ByteArray(0), val number: Int = 0)
     private enum class Kind { CONNECTED, DISCONNECTED, MTU, SERVICES, READ, WRITE }
 
     private lateinit var gatt: BluetoothGatt
 
-    /** Longest write in bytes. */
-    var maxWrite = 20
+    override var maxWrite = 20
         private set
 
     private suspend fun await(kind: Kind, timeoutMs: Long = 15_000): Event = try {
@@ -72,6 +73,18 @@ class Gatt private constructor(private val events: Channel<Event>) {
         await(Kind.WRITE)
     }
 
+    override suspend fun status() = read(Protocol.SERVICE, Protocol.STATUS)
+    override suspend fun results() = read(Protocol.SERVICE, Protocol.RESULTS)
+    override suspend fun command(bytes: ByteArray) = write(Protocol.SERVICE, Protocol.COMMAND, bytes)
+    override suspend fun time(bytes: ByteArray) = write(Protocol.TIME_SERVICE, Protocol.CURRENT_TIME, bytes)
+
+    /** Rare radio contact while there is nothing to send: saves both batteries. */
+    fun relax(on: Boolean) {
+        gatt.requestConnectionPriority(
+            if (on) BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER else BluetoothGatt.CONNECTION_PRIORITY_BALANCED,
+        )
+    }
+
     fun close() {
         gatt.disconnect()
         gatt.close()
@@ -81,10 +94,11 @@ class Gatt private constructor(private val events: Channel<Event>) {
         const val LINK_LOST = -1
         const val NOT_THERE = -2
 
-        suspend fun connect(context: Context, device: BluetoothDevice): Gatt {
+        /** @param patient wait until the watch comes near, as long as [timeoutMs]; otherwise it has to be near now */
+        suspend fun connect(context: Context, device: BluetoothDevice, patient: Boolean, timeoutMs: Long): Gatt {
             val events = Channel<Event>(Channel.UNLIMITED)
             val connection = Gatt(events)
-            connection.gatt = device.connectGatt(context, false, object : BluetoothGattCallback() {
+            connection.gatt = device.connectGatt(context, patient, object : BluetoothGattCallback() {
                 override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                     val connected = newState == BluetoothProfile.STATE_CONNECTED
                     events.trySend(Event(if (connected) Kind.CONNECTED else Kind.DISCONNECTED, BluetoothGatt.GATT_SUCCESS))
@@ -111,7 +125,7 @@ class Gatt private constructor(private val events: Channel<Event>) {
                 }
             }, BluetoothDevice.TRANSPORT_LE) ?: throw GattException(LINK_LOST)
             try {
-                connection.await(Kind.CONNECTED, timeoutMs = 30_000)
+                connection.await(Kind.CONNECTED, timeoutMs)
             } catch (e: Exception) {
                 connection.close()
                 throw e

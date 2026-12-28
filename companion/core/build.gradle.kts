@@ -12,10 +12,10 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 val protocolDir = projectDir.resolve("../../protocol")
 
-tasks.processResources { from(protocolDir) { include("icons.json") } }
 tasks.processTestResources { from(protocolDir) { include("vectors/*") } }
 
 dependencies {
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     testImplementation("junit:junit:4.13.2")
 }

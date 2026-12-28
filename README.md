@@ -1,7 +1,8 @@
 # FocusPineTime
 
 A smartwatch for small children on the open [PineTime](https://pine64.org/devices/pinetime/) hardware: a simple
-clock and a morning routine in pictures that follows [MorningRoutine](https://github.com/docdru/MorningRoutine), set up from a parent's Android phone.
+clock and a morning routine in pictures that follows [MorningRoutine](https://github.com/docdru/MorningRoutine), set up on the same
+server's admin page and kept up to date by an Android phone or tablet nearby.
 
 | | |
 |---|---|
@@ -12,10 +13,20 @@ clock and a morning routine in pictures that follows [MorningRoutine](https://gi
 | ![Clock](docs/screens/clock.png) | Otherwise it's just a clock to learn the time on. |
 | ![Parent gate](docs/screens/gate.png) | There is nothing else: no other apps, no notifications, no menus. Settings are behind a sum: hold the button for a second. Sleep locks the watch again. |
 
-The phone works out weekdays and holidays and sends finished days for two weeks. After that the watch needs no phone.
+The server works out weekdays and holidays and makes a plan for two weeks. Until it runs out, the watch needs nothing else.
 
-**Next:** the settings move from the phone app to a small self-hosted server with an admin page (preview: `docs/preview/admin.html`).
-The phone app will only carry the plan from the server to the watch. Until then it doesn't match plan format version 2.
+## How changes get to the watch
+
+The watch has no Wi-Fi. The bridge app connects it with the
+[MorningRoutine server](https://github.com/docdru/MorningRoutine), which has the admin page. Set it up once:
+
+1. Install the app on a phone or tablet that is often near the watch.
+2. On the admin page, open the child's devices, add the phone, and type the address and code into the app.
+3. In the app, connect the watch. It shows a code of its own.
+4. Allow the app to run in the background when it asks.
+
+From then on it works by itself. While the watch is near, a change on the admin page is on the watch within seconds, and
+finished mornings and stars go back. Otherwise both happen the next time the watch comes near.
 
 **State:** runs in the simulator and builds for the watch. Not yet tried on a real watch or over real Bluetooth.
 
@@ -24,8 +35,8 @@ The phone app will only carry the plan from the server to the watch. Until then 
 | Path | What | License |
 |---|---|---|
 | `firmware/` | Watch firmware, a fork of [InfiniTime](https://github.com/InfiniTimeOrg/InfiniTime) 1.16.1 | GPL-3.0 |
-| `companion/` | Android app (13 or newer), English and German | |
-| `protocol/` | What the two say to each other: [description](protocol/PROTOCOL.md), pictures, test data | |
+| `companion/` | The bridge: Android app (13 or newer), English and German | |
+| `protocol/` | What the watch understands: [description](protocol/PROTOCOL.md), pictures, test data | |
 | `simulator/` | The watch on a PC, with [InfiniSim](https://github.com/InfiniTimeOrg/InfiniSim) | |
 | `docs/preview/` | Clickable previews for the browser: `watch.html` and `admin.html` (built by `build.py`), hand-written copies of the screens and rules | |
 | `tools/` | Firmware build, sample plans, picture font | |

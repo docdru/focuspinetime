@@ -17,8 +17,8 @@ namespace {
 
   enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3 };
 
-  constexpr int errorBase = 0x80;
-  constexpr int errorSequence = 0x90;
+  constexpr int errorBase = 0x90;
+  constexpr int errorSequence = 0x9F;
   constexpr size_t maxDataHeader = 3;
 
   // Only a phone that was paired with the code on the watch's display may read or write

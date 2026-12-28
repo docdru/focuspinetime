@@ -61,8 +61,8 @@ with the six-digit code shown on the watch.
 | `02` data | offset (2), bytes. Offsets have no gaps |
 | `03` commit | none. The write fails with an error if the plan is not valid |
 
-Errors are ATT application errors: `0x80` + 1 size, 2 magic, 3 version, 4 checksum, 5 entry, 6 order,
-and `0x90` for a command out of sequence.
+Errors are ATT application errors: `0x90` + 1 size, 2 magic, 3 version, 4 checksum, 5 entry, 6 order,
+and `0x9F` for a command out of sequence. (`0x80` to `0x8F` would mix with Android's own error numbers.)
 
 The phone sets the time with the standard Current Time Service (`1805`/`2a2b`), which needs the same
 encrypted link on this firmware.

@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      # InfiniTime's build image (compiler and nRF5 SDK), fixed to the tested content
+      IMAGE: infinitime/infinitime-build@sha256:7b26d5fd30270118686bce6c3e14cdd42a42ca171fcdf62e60bfa80316c076e7
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the routine engine
+        run: tests/firmware/run.sh
+      - name: Test data is up to date
+        run: python3 tools/make_plan.py vectors && git diff --exit-code protocol
+      - name: Fetch the libraries
+        run: git submodule update --init --depth 1 -- firmware/src/libs
+      - name: Build
+        run: tools/build_firmware.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: watch-firmware
+          path: out/pinetime-mcuboot-app-dfu-*.zip
+          if-no-files-found: error
+
+  simulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the libraries
+        run: |
+          git submodule update --init --depth 1 -- firmware/src/libs simulator/InfiniSim
+          git -C simulator/InfiniSim submodule update --init --depth 1 lv_drivers
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libsdl2-dev libpng-dev python3-pil
+          npm install --global lv_font_conv@1.5.2
+      - name: Build
+        run: |
+          cmake -G Ninja -S simulator -B out
+          cmake --build out --target infinisim littlefs-do
+
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests, lint and APK
+        working-directory: companion
+        run: ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: phone-app
+          path: companion/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

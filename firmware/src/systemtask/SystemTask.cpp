@@ -74,6 +74,8 @@ SystemTask::SystemTask(Drivers::SpiMaster& spi,
     fs {fs},
     touchHandler {touchHandler},
     buttonHandler {buttonHandler},
+    routineController {dateTimeController, fs},
+    routineBleService {routineController},
     nimbleController(*this,
                      bleController,
                      dateTimeController,
@@ -113,6 +115,7 @@ void SystemTask::Work() {
   spiNorFlash.Wakeup();
 
   fs.Init();
+  routineController.Init();
 
   nimbleController.Init();
 
@@ -143,6 +146,7 @@ void SystemTask::Work() {
   displayApp.Register(&nimbleController.weather());
   displayApp.Register(&nimbleController.music());
   displayApp.Register(&nimbleController.navigation());
+  displayApp.Register(&routineController);
   displayApp.Start(bootError);
 
   heartRateSensor.Init();
@@ -392,6 +396,10 @@ void SystemTask::Work() {
       }
       monitor.Process();
       NoInit_BackUpTime = dateTimeController.CurrentDateTime();
+      if (routineController.Tick()) {
+        GoToRunning();
+        displayApp.PushMessage(Pinetime::Applications::Display::Messages::RoutineUpdate);
+      }
       if (nrf_gpio_pin_read(PinMap::Button) == 0) {
         watchdog.Reload();
       }

@@ -49,7 +49,7 @@ NimbleController::NimbleController(Pinetime::System::SystemTask& systemTask,
     heartRateService {*this, heartRateController},
     motionService {*this, motionController},
     fsService {systemTask, fs},
-    serviceDiscovery({&currentTimeClient, &alertNotificationClient}) {
+    serviceDiscovery({&currentTimeClient}) {
 }
 
 void nimble_on_reset(int reason) {
@@ -88,16 +88,13 @@ void NimbleController::Init() {
   deviceInformationService.Init();
   currentTimeClient.Init();
   currentTimeService.Init();
-  musicService.Init();
-  weatherService.Init();
-  navService.Init();
-  anService.Init();
+  // InfiniTime's services for music, weather, navigation, notifications, alerts, heart rate and motion are left out:
+  // they are open to any phone nearby, and nobody should send messages to a child's watch or read its sensors.
+  // Firmware update and file transfer refuse to work until a parent enables them in the settings.
   dfuService.Init();
   batteryInformationService.Init();
-  immediateAlertService.Init();
-  heartRateService.Init();
-  motionService.Init();
   fsService.Init();
+  systemTask.routineService().Init();
 
   int rc;
   rc = ble_hs_util_ensure_addr(0);
@@ -158,10 +155,7 @@ void NimbleController::StartAdvertising() {
   }
 
   fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-  fields.uuids16 = &HeartRateService::heartRateServiceUuid;
-  fields.num_uuids16 = 1;
-  fields.uuids16_is_complete = 1;
-  fields.uuids128 = &DfuService::serviceUuid;
+  fields.uuids128 = &RoutineService::serviceUuid;
   fields.num_uuids128 = 1;
   fields.uuids128_is_complete = 1;
   fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;

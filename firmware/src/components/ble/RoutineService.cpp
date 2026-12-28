@@ -1,0 +1,120 @@
+#include "components/ble/RoutineService.h"
+#include "components/routine/RoutineController.h"
+#include <nrf_log.h>
+
+using namespace Pinetime::Controllers;
+
+namespace {
+  // 7a1cxxxx-5f3e-4d2b-9c86-e0b4a1d7f250
+  constexpr ble_uuid128_t Uuid(uint8_t id) {
+    return ble_uuid128_t {.u = {.type = BLE_UUID_TYPE_128},
+                          .value = {0x50, 0xf2, 0xd7, 0xa1, 0xb4, 0xe0, 0x86, 0x9c, 0x2b, 0x4d, 0x3e, 0x5f, id, 0x00, 0x1c, 0x7a}};
+  }
+
+  constexpr ble_uuid128_t commandUuid {Uuid(1)};
+  constexpr ble_uuid128_t statusUuid {Uuid(2)};
+  constexpr ble_uuid128_t resultsUuid {Uuid(3)};
+
+  enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3 };
+
+  constexpr int errorBase = 0x80;
+  constexpr int errorSequence = 0x90;
+  constexpr size_t maxDataHeader = 3;
+
+  // Only a phone that was paired with the code on the watch's display may read or write
+  constexpr ble_gatt_chr_flags readFlags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN;
+  constexpr ble_gatt_chr_flags writeFlags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN;
+
+  int RoutineServiceCallback(uint16_t /*connectionHandle*/, uint16_t attributeHandle, ble_gatt_access_ctxt* context, void* arg) {
+    return static_cast<RoutineService*>(arg)->OnAccess(attributeHandle, context);
+  }
+
+  int Append(os_mbuf* om, const uint8_t* data, size_t size) {
+    return os_mbuf_append(om, data, size) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+  }
+}
+
+constinit const ble_uuid128_t RoutineService::serviceUuid {Uuid(0)};
+
+RoutineService::RoutineService(RoutineController& routineController)
+  : routineController {routineController},
+    characteristicDefinition {
+      {.uuid = &commandUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = writeFlags, .val_handle = &commandHandle},
+      {.uuid = &statusUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = readFlags, .val_handle = &statusHandle},
+      {.uuid = &resultsUuid.u, .access_cb = RoutineServiceCallback, .arg = this, .flags = readFlags, .val_handle = &resultsHandle},
+      {0}},
+    serviceDefinition {{.type = BLE_GATT_SVC_TYPE_PRIMARY, .uuid = &serviceUuid.u, .characteristics = characteristicDefinition}, {0}} {
+}
+
+void RoutineService::Init() {
+  int res = ble_gatts_count_cfg(serviceDefinition);
+  ASSERT(res == 0);
+  res = ble_gatts_add_svcs(serviceDefinition);
+  ASSERT(res == 0);
+}
+
+int RoutineService::OnAccess(uint16_t attributeHandle, ble_gatt_access_ctxt* context) {
+  if (attributeHandle == commandHandle) {
+    return OnCommand(context->om);
+  }
+  if (attributeHandle == statusHandle) {
+    const auto status = routineController.GetStatus();
+    const uint8_t data[] = {Routine::formatVersion,
+                            status.entryCount,
+                            static_cast<uint8_t>(status.planId),
+                            static_cast<uint8_t>(status.planId >> 8),
+                            static_cast<uint8_t>(status.planId >> 16),
+                            static_cast<uint8_t>(status.planId >> 24),
+                            status.recordCount};
+    return Append(context->om, data, sizeof(data));
+  }
+  if (attributeHandle == resultsHandle) {
+    uint8_t data[Routine::maxRecords * Routine::recordSize];
+    return Append(context->om, data, routineController.CopyRecords(data));
+  }
+  return BLE_ATT_ERR_UNLIKELY;
+}
+
+int RoutineService::OnCommand(os_mbuf* om) {
+  const size_t size = OS_MBUF_PKTLEN(om);
+  uint8_t header[maxDataHeader] = {};
+  if (size == 0 || os_mbuf_copydata(om, 0, size < maxDataHeader ? size : maxDataHeader, header) != 0) {
+    return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+  }
+  const size_t value = header[1] | (header[2] << 8);
+  switch (static_cast<Command>(header[0])) {
+    case Command::Begin:
+      expected = received = 0;
+      if (size != maxDataHeader) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+      }
+      if (value > buffer.size()) {
+        return errorBase + static_cast<int>(Routine::PlanError::Size);
+      }
+      expected = value;
+      return 0;
+    case Command::Data: {
+      if (size <= maxDataHeader) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+      }
+      const size_t count = size - maxDataHeader;
+      if (value != received || count > expected - received) {
+        return errorSequence;
+      }
+      if (os_mbuf_copydata(om, maxDataHeader, count, buffer.data() + received) != 0) {
+        return BLE_ATT_ERR_UNLIKELY;
+      }
+      received += count;
+      return 0;
+    }
+    case Command::Commit: {
+      if (expected == 0 || received != expected) {
+        return errorSequence;
+      }
+      const auto error = routineController.SetPlan(buffer.data(), received);
+      expected = received = 0;
+      return error == Routine::PlanError::None ? 0 : errorBase + static_cast<int>(error);
+    }
+  }
+  return BLE_ATT_ERR_REQ_NOT_SUPPORTED;
+}

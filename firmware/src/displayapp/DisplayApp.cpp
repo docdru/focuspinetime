@@ -29,6 +29,9 @@
 #include "displayapp/screens/Dice.h"
 #include "displayapp/screens/Weather.h"
 #include "displayapp/screens/PassKey.h"
+#include "displayapp/screens/ParentGate.h"
+#include "displayapp/screens/Routine.h"
+#include "components/routine/RoutineController.h"
 #include "displayapp/screens/Error.h"
 #include "displayapp/screens/Calculator.h"
 
@@ -72,6 +75,21 @@ namespace {
   void TimerCallback(TimerHandle_t xTimer) {
     auto* dispApp = static_cast<DisplayApp*>(pvTimerGetTimerID(xTimer));
     dispApp->PushMessage(Display::Messages::TimerDone);
+  }
+
+  bool StaysOpenWhenLocked(Apps app) {
+    switch (app) {
+      case Apps::Routine:
+      case Apps::Timer:
+      case Apps::StopWatch:
+      case Apps::Alarm:
+      case Apps::PassKey:
+      case Apps::FirmwareUpdate:
+      case Apps::Error:
+        return true;
+      default:
+        return false;
+    }
   }
 }
 
@@ -128,6 +146,7 @@ DisplayApp::DisplayApp(Drivers::St7789& lcd,
                  nullptr,
                  this,
                  lvgl,
+                 nullptr,
                  nullptr,
                  nullptr} {
 }
@@ -319,9 +338,14 @@ void DisplayApp::Refresh() {
         } else {
           brightnessController.Set(Controllers::BrightnessController::Levels::Off);
         }
-        // Since the active screen is not really an app, go back to Clock.
-        if (currentApp == Apps::Launcher || currentApp == Apps::Notifications || currentApp == Apps::QuickSettings ||
-            currentApp == Apps::Settings) {
+        // Sleeping locks the watch again: only the screens that a child may see stay open
+        parentUnlocked = false;
+        returnAppStack.Reset();
+        appStackDirections.Reset();
+        if (StaysOpenWhenLocked(currentApp)) {
+          returnAppStack.Push(Apps::Clock);
+          appStackDirections.Push(FullRefreshDirections::Up);
+        } else if (currentApp != Apps::Clock) {
           LoadScreen(Apps::Clock, DisplayApp::FullRefreshDirections::None);
           // Wait for the clock app to load before moving on.
           while (!lv_task_handler()) {
@@ -392,6 +416,27 @@ void DisplayApp::Refresh() {
           LoadNewScreen(Apps::Alarm, DisplayApp::FullRefreshDirections::None);
         }
         break;
+      case Messages::RoutineUpdate: {
+        // SystemTask has woken up the watch, so the external flash can be written
+        controllers.routineController->Save();
+        const auto event = controllers.routineController->TakeEvent();
+        if (event == Controllers::Routine::Event::None) {
+          break;
+        }
+        lv_disp_trig_activity(nullptr);
+        if (currentApp == Apps::FirmwareUpdate || currentApp == Apps::PassKey) {
+          break;
+        }
+        if (currentApp != Apps::Routine) {
+          LoadScreen(Apps::Routine, DisplayApp::FullRefreshDirections::Up);
+          returnAppStack.Reset();
+          appStackDirections.Reset();
+          returnAppStack.Push(Apps::Clock);
+          appStackDirections.Push(FullRefreshDirections::Up);
+        }
+        VibrateFor(event);
+        break;
+      }
       case Messages::ShowPairingKey:
         LoadNewScreen(Apps::PassKey, DisplayApp::FullRefreshDirections::Up);
         motorController.RunForDuration(35);
@@ -419,7 +464,11 @@ void DisplayApp::Refresh() {
           }
         };
         if (!currentScreen->OnTouchEvent(gesture)) {
-          if (currentApp == Apps::Clock) {
+          if (currentApp == Apps::Clock && !parentUnlocked) {
+            if (gesture == TouchEvents::DoubleTap) {
+              PushMessageToSystemTask(System::Messages::GoToSleep);
+            }
+          } else if (currentApp == Apps::Clock) {
             switch (gesture) {
               case TouchEvents::SwipeUp:
                 LoadNewScreen(Apps::Launcher, DisplayApp::FullRefreshDirections::Up);
@@ -463,14 +512,18 @@ void DisplayApp::Refresh() {
           }
           appStackDirections.Reset();
           returnAppStack.Reset();
+        } else if (!parentUnlocked) {
+          LoadNewScreen(Apps::ParentGate, DisplayApp::FullRefreshDirections::Up);
         }
         break;
       case Messages::ButtonLongerPressed:
         // Create reboot app and open it instead
-        LoadNewScreen(Apps::SysInfo, DisplayApp::FullRefreshDirections::Up);
+        if (parentUnlocked) {
+          LoadNewScreen(Apps::SysInfo, DisplayApp::FullRefreshDirections::Up);
+        }
         break;
       case Messages::ButtonDoubleClicked:
-        if (currentApp != Apps::Notifications && currentApp != Apps::NotificationsPreview) {
+        if (parentUnlocked && currentApp != Apps::Notifications && currentApp != Apps::NotificationsPreview) {
           LoadNewScreen(Apps::Notifications, DisplayApp::FullRefreshDirections::Down);
         }
         break;
@@ -507,7 +560,11 @@ void DisplayApp::LoadNewScreen(Apps app, DisplayApp::FullRefreshDirections direc
   // Don't add the same screen to the stack back to back.
   // This is mainly to fix an issue with receiving two notifications at the same time
   // and shouldn't happen otherwise.
-  if (app != currentApp) {
+  if (currentApp == Apps::ParentGate) {
+    // Going back skips the question
+    appStackDirections.Pop();
+    appStackDirections.Push(direction);
+  } else if (app != currentApp) {
     returnAppStack.Push(currentApp);
     appStackDirections.Push(direction);
   }
@@ -548,6 +605,12 @@ void DisplayApp::LoadScreen(Apps app, DisplayApp::FullRefreshDirections directio
       }
       settingsController.SetAppMenu(0);
     } break;
+    case Apps::Routine:
+      currentScreen = std::make_unique<Screens::Routine>(*controllers.routineController, motorController);
+      break;
+    case Apps::ParentGate:
+      currentScreen = std::make_unique<Screens::ParentGate>(*this, xTaskGetTickCount());
+      break;
     case Apps::Error:
       currentScreen = std::make_unique<Screens::Error>(bootError);
       break;
@@ -730,6 +793,35 @@ void DisplayApp::Register(Pinetime::Controllers::MusicService* musicService) {
 
 void DisplayApp::Register(Pinetime::Controllers::NavigationService* NavigationService) {
   this->controllers.navigationService = NavigationService;
+}
+
+void DisplayApp::Register(Pinetime::Controllers::RoutineController* routineController) {
+  this->controllers.routineController = routineController;
+}
+
+void DisplayApp::OnParentUnlocked() {
+  parentUnlocked = true;
+  StartApp(Apps::QuickSettings, FullRefreshDirections::RightAnim);
+}
+
+void DisplayApp::VibrateFor(Controllers::Routine::Event event) {
+  switch (event) {
+    case Controllers::Routine::Event::Reminder:
+      motorController.RunPattern(1, 150, 0);
+      break;
+    case Controllers::Routine::Event::Start:
+    case Controllers::Routine::Event::StepStart:
+      motorController.RunPattern(3, 120, 300);
+      break;
+    case Controllers::Routine::Event::Overdue:
+      motorController.RunPattern(2, 220, 450);
+      break;
+    case Controllers::Routine::Event::Leave:
+      motorController.RunPattern(4, 250, 450);
+      break;
+    default:
+      break;
+  }
 }
 
 void DisplayApp::ApplyBrightness() {

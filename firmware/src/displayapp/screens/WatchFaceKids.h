@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <lvgl/lvgl.h>
 #include "components/routine/Routine.h"
 #include "displayapp/apps/Apps.h"
@@ -19,9 +18,10 @@ namespace Pinetime {
   namespace Applications {
     namespace Screens {
       /**
-       * The only screen a child sees: a clock to learn the time on, with the routine drawn on it as in MorningRoutine.
-       * Each step sits at its real minutes. Steps ahead are a colored ring, the current step is a wedge that the long
-       * hand uses up, and overdue time grows in orange behind the hand. A tap finishes the current step.
+       * The only screen a child sees: a clock to learn the time on. While a routine runs, the steps ahead are a
+       * slim colored ring at their real minutes, and the picture beside the hands is the step to do now. Rules and screens
+       * follow MorningRoutine: sunrise, questions with yes and not yet, running late, star. docs/preview/face.js and
+       * watch.src.html draw the same screens for the browser.
        */
       class WatchFaceKids : public Screen {
       public:
@@ -33,43 +33,41 @@ namespace Pinetime {
 
         void Refresh() override;
         bool OnTouchEvent(TouchEvents event) override;
-        void OnTap();
-        void DrawDial(const lv_obj_t* obj, const lv_area_t* clip) const;
+        void OnTap(lv_point_t point);
+        void Draw(const lv_area_t* clip) const;
 
       private:
-        void ShowDial();
-        void MoveHands(uint32_t secondOfDay);
-        void ShowRoutine(const Controllers::Routine::View& view, uint32_t secondOfDay);
-        /** Covers the clock with one big picture for a moment. */
-        void ShowPicture(uint8_t iconId, lv_color_t color, uint32_t milliseconds, bool praise);
-        void HidePicture();
+        void ShowEnd();
+        void ShowCheck();
+
+        void DrawClock(const lv_area_t* clip) const;
+        void DrawSunrise(const lv_area_t* clip) const;
+        void DrawQuestion(const lv_area_t* clip) const;
+        void DrawLate(const lv_area_t* clip) const;
+        void DrawEnd(const lv_area_t* clip) const;
 
         Controllers::DateTime& dateTimeController;
         const Controllers::Battery& batteryController;
         Controllers::RoutineController& routineController;
         Controllers::MotorController& motorController;
 
-        Controllers::Routine::Dial dial; // rounded to what can be seen
-        lv_obj_t* dialObject;
-        std::array<lv_obj_t*, 12> numbers;
-        lv_obj_t* icon;
-        // Each hand has a black edge, to stand out from the colors
-        std::array<lv_obj_t*, 2> hourHand;
-        std::array<lv_obj_t*, 2> minuteHand;
-        std::array<lv_point_t, 2> hourPoints;
-        std::array<lv_point_t, 2> minutePoints;
+        // What is on the screen
+        Controllers::Routine::View view;
+        Controllers::Routine::Dial dial;
+        uint32_t tenSeconds = UINT32_MAX; // of the day
+
+        // A check mark after a tap, or the star or goodbye at the end, for a moment
+        enum class Praise : uint8_t { None, Check, End };
+        Praise praise = Praise::None;
+        uint32_t praiseStart = 0;
+        uint16_t stars = 0;
+        uint8_t starGoal = 1;
+        uint8_t treatIcon = 0;
+
+        lv_obj_t* canvas;
         lv_obj_t* charging;
         BatteryIcon batteryIcon;
-
-        lv_obj_t* picture;
-        lv_obj_t* pictureIcon;
-        uint32_t pictureStart = 0;
-        uint32_t pictureLength = 0; // 0 = hidden
-        bool pictureIsPraise = false;
-
-        int8_t shownStep = -1; // -1 = no routine
         uint8_t shownSecond = 255;
-        uint32_t shownTenSeconds = UINT32_MAX;
         lv_task_t* taskRefresh;
       };
     }

@@ -1,5 +1,6 @@
 #include "displayapp/screens/WatchFaceKids.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include "components/battery/BatteryController.h"
 #include "components/datetime/DateTimeController.h"
@@ -9,37 +10,37 @@
 #include "displayapp/screens/Symbols.h"
 
 using namespace Pinetime::Applications::Screens;
-using Pinetime::Controllers::Routine::View;
-using Pinetime::Controllers::Routine::Wedge;
+using namespace Pinetime::Controllers::Routine;
 
 namespace {
-  constexpr uint32_t stepPictureMilliseconds = 1800;
-  constexpr uint32_t checkMilliseconds = 1200;
-  constexpr uint32_t finishMilliseconds = 8000;
+  constexpr uint32_t checkMilliseconds = 1000;
+  constexpr uint32_t endMilliseconds = 8000;
 
-  constexpr int16_t center = 120; // of the 240 x 240 screen
+  constexpr int16_t size = 240; // of the screen
+  constexpr int16_t center = size / 2;
   constexpr int16_t dialRadius = 119;
   constexpr int16_t ringWidth = 18;
   constexpr int16_t numberRadius = 84;
-  constexpr int16_t hourLength = 48;
-  constexpr int16_t minuteLength = 100;
   constexpr int16_t iconRadius = 44;
-  constexpr int16_t iconSize = 58;
   constexpr uint32_t secondsPerDegree = 10; // of the long hand
   constexpr lv_color_t hourColor = LV_COLOR_MAKE(0x6d, 0xb3, 0xf2);
 
+  // Places on the screens with buttons
+  constexpr lv_area_t yesButton {6, 128, 115, 233};
+  constexpr lv_area_t notYetButton {124, 128, 233, 233};
+  constexpr lv_point_t door {70, 78};
+  constexpr int16_t doorRadius = 60;
+  constexpr int16_t openTop = 164;
+  constexpr int16_t openSize = 68;
+  constexpr int16_t openStride = 78;
+
   /** @param angle degrees clockwise from twelve o'clock */
-  lv_point_t OnDial(int16_t radius, int16_t angle) {
+  lv_point_t OnCircle(lv_point_t middle, int16_t radius, int16_t angle) {
     const auto scale = [radius](int16_t trigo) {
       return static_cast<lv_coord_t>((radius * static_cast<int32_t>(trigo)) / LV_TRIGO_SIN_MAX);
     };
-    return {static_cast<lv_coord_t>(center + scale(_lv_trigo_sin(angle))),
-            static_cast<lv_coord_t>(center - scale(_lv_trigo_sin(angle + 90)))};
-  }
-
-  void PlaceOnDial(lv_obj_t* obj, int16_t radius, int16_t angle) {
-    const auto point = OnDial(radius, angle);
-    lv_obj_align(obj, nullptr, LV_ALIGN_CENTER, point.x - center, point.y - center);
+    return {static_cast<lv_coord_t>(middle.x + scale(_lv_trigo_sin(angle))),
+            static_cast<lv_coord_t>(middle.y - scale(_lv_trigo_sin(angle + 90)))};
   }
 
   int16_t MinuteAngle(uint32_t second) {
@@ -55,36 +56,112 @@ namespace {
     return std::min<int16_t>(difference, 360 - difference);
   }
 
-  bool Covers(const Wedge& wedge, int16_t angle) {
-    const uint32_t length = (wedge.to - wedge.from) / secondsPerDegree;
-    return static_cast<uint32_t>((angle - MinuteAngle(wedge.from) + 360) % 360) <= length;
+  bool Contains(const lv_area_t& area, lv_point_t point) {
+    return point.x >= area.x1 && point.x <= area.x2 && point.y >= area.y1 && point.y <= area.y2;
   }
 
-  lv_color_t ColorOf(const Wedge& wedge) {
-    return wedge.kind == Wedge::Kind::Overdue ? KidsStyle::orange : KidsStyle::StepColor(wedge.color);
+  lv_area_t OpenButton(uint8_t index, uint8_t count) {
+    const auto x = static_cast<lv_coord_t>(center - (count * openStride - (openStride - openSize)) / 2 + index * openStride);
+    return {x, openTop, static_cast<lv_coord_t>(x + openSize - 1), openTop + openSize - 1};
   }
 
-  lv_obj_t* CreateHand(lv_coord_t width, lv_color_t color) {
-    lv_obj_t* hand = lv_line_create(lv_scr_act(), nullptr);
-    lv_obj_set_style_local_line_width(hand, LV_LINE_PART_MAIN, LV_STATE_DEFAULT, width);
-    lv_obj_set_style_local_line_color(hand, LV_LINE_PART_MAIN, LV_STATE_DEFAULT, color);
-    lv_obj_set_style_local_line_rounded(hand, LV_LINE_PART_MAIN, LV_STATE_DEFAULT, true);
-    return hand;
+  lv_color_t SliceColor(uint8_t color) {
+    return color == wakeColor ? KidsStyle::yellow : KidsStyle::StepColor(color);
   }
 
-  lv_design_res_t DialDesign(lv_obj_t* obj, const lv_area_t* clip, lv_design_mode_t mode) {
+  void Box(const lv_area_t* clip, const lv_area_t& area, lv_color_t color, lv_coord_t radius = 0, lv_opa_t opacity = LV_OPA_COVER) {
+    lv_draw_rect_dsc_t style;
+    lv_draw_rect_dsc_init(&style);
+    style.bg_color = color;
+    style.bg_opa = opacity;
+    style.radius = radius;
+    lv_draw_rect(&area, clip, &style);
+  }
+
+  void Fade(const lv_area_t* clip, const lv_area_t& area, lv_color_t top, lv_color_t bottom) {
+    lv_draw_rect_dsc_t style;
+    lv_draw_rect_dsc_init(&style);
+    style.bg_color = top;
+    style.bg_grad_color = bottom;
+    style.bg_grad_dir = LV_GRAD_DIR_VER;
+    lv_draw_rect(&area, clip, &style);
+  }
+
+  void Disc(const lv_area_t* clip, lv_point_t middle, int16_t radius, lv_color_t color, lv_opa_t opacity = LV_OPA_COVER) {
+    const lv_area_t area {static_cast<lv_coord_t>(middle.x - radius),
+                          static_cast<lv_coord_t>(middle.y - radius),
+                          static_cast<lv_coord_t>(middle.x + radius),
+                          static_cast<lv_coord_t>(middle.y + radius)};
+    Box(clip, area, color, LV_RADIUS_CIRCLE, opacity);
+  }
+
+  void Line(const lv_area_t* clip, lv_point_t from, lv_point_t to, lv_coord_t width, lv_color_t color, bool round = false) {
+    lv_draw_line_dsc_t style;
+    lv_draw_line_dsc_init(&style);
+    style.width = width;
+    style.color = color;
+    style.round_start = round;
+    style.round_end = round;
+    lv_draw_line(&from, &to, clip, &style);
+  }
+
+  /** A part of a ring between two times, an hour being the whole ring. */
+  void Arc(const lv_area_t* clip, lv_point_t middle, int16_t outer, int16_t width, uint32_t from, uint32_t to, lv_color_t color) {
+    const uint32_t length = std::min<uint32_t>(to / secondsPerDegree - from / secondsPerDegree, 359);
+    if (length == 0) {
+      return;
+    }
+    lv_draw_line_dsc_t style;
+    lv_draw_line_dsc_init(&style);
+    style.width = width;
+    style.color = color;
+    // LVGL counts from three o'clock
+    const uint16_t start = (MinuteAngle(from) + 270) % 360;
+    lv_draw_arc(middle.x, middle.y, outer, start, (start + length) % 360, clip, &style);
+  }
+
+  void Text(const lv_area_t* clip, const char* text, const lv_font_t& font, lv_point_t middle, lv_color_t color) {
+    lv_point_t extent;
+    _lv_txt_get_size(&extent, text, &font, 0, 0, LV_COORD_MAX, LV_TXT_FLAG_NONE);
+    const lv_area_t area {static_cast<lv_coord_t>(middle.x - extent.x / 2),
+                          static_cast<lv_coord_t>(middle.y - extent.y / 2),
+                          static_cast<lv_coord_t>(middle.x - extent.x / 2 + extent.x),
+                          static_cast<lv_coord_t>(middle.y - extent.y / 2 + extent.y)};
+    lv_draw_label_dsc_t style;
+    lv_draw_label_dsc_init(&style);
+    style.font = &font;
+    style.color = color;
+    lv_draw_label(&area, clip, &style, text, nullptr);
+  }
+
+  void Icon(const lv_area_t* clip, uint8_t id, const lv_font_t& font, lv_point_t middle, lv_color_t color) {
+    Text(clip, KidsStyle::TextOf(font, id).data(), font, middle, color);
+  }
+
+  void Hand(const lv_area_t* clip, int16_t angle, int16_t length, lv_coord_t width, lv_color_t color) {
+    const lv_point_t from {center, center};
+    const auto to = OnCircle(from, length, angle);
+    Line(clip, from, to, width + 6, LV_COLOR_BLACK, true); // an edge, to stand out from the colors
+    Line(clip, from, to, width, color, true);
+  }
+
+  constexpr lv_area_t screenArea {0, 0, size - 1, size - 1};
+
+  lv_design_res_t Design(lv_obj_t* obj, const lv_area_t* clip, lv_design_mode_t mode) {
     if (mode == LV_DESIGN_COVER_CHK) {
-      return LV_DESIGN_RES_NOT_COVER;
+      return LV_DESIGN_RES_COVER;
     }
     if (mode == LV_DESIGN_DRAW_MAIN) {
-      static_cast<const WatchFaceKids*>(obj->user_data)->DrawDial(obj, clip);
+      static_cast<const WatchFaceKids*>(obj->user_data)->Draw(clip);
     }
     return LV_DESIGN_RES_OK;
   }
 
   void TapHandler(lv_obj_t* obj, lv_event_t event) {
     if (event == LV_EVENT_CLICKED) {
-      static_cast<WatchFaceKids*>(obj->user_data)->OnTap();
+      lv_point_t point;
+      lv_indev_get_point(lv_indev_get_act(), &point);
+      static_cast<WatchFaceKids*>(obj->user_data)->OnTap(point);
     }
   }
 }
@@ -98,57 +175,18 @@ WatchFaceKids::WatchFaceKids(Controllers::DateTime& dateTimeController,
     routineController {routineController},
     motorController {motorController},
     batteryIcon(true) {
-  dialObject = lv_obj_create(lv_scr_act(), nullptr);
-  lv_obj_set_size(dialObject, LV_HOR_RES, LV_VER_RES);
-  lv_obj_align(dialObject, nullptr, LV_ALIGN_CENTER, 0, 0);
-  dialObject->user_data = this;
-  lv_obj_set_design_cb(dialObject, DialDesign);
+  canvas = lv_obj_create(lv_scr_act(), nullptr);
+  lv_obj_set_size(canvas, size, size);
+  lv_obj_set_pos(canvas, 0, 0);
+  canvas->user_data = this;
+  lv_obj_set_design_cb(canvas, Design);
+  lv_obj_set_event_cb(canvas, TapHandler);
 
   batteryIcon.Create(lv_scr_act());
   lv_obj_align(batteryIcon.GetObject(), nullptr, LV_ALIGN_IN_TOP_RIGHT, -4, 4);
   charging = lv_label_create(lv_scr_act(), nullptr);
   lv_label_set_text_static(charging, Symbols::plug);
   lv_obj_align(charging, nullptr, LV_ALIGN_IN_TOP_LEFT, 4, 4);
-
-  for (uint8_t i = 0; i < numbers.size(); i++) {
-    numbers[i] = lv_label_create(lv_scr_act(), nullptr);
-    lv_obj_set_style_local_text_font(numbers[i], LV_LABEL_PART_MAIN, LV_STATE_DEFAULT, &jetbrains_mono_bold_28);
-    lv_label_set_text_fmt(numbers[i], "%d", i + 1);
-    PlaceOnDial(numbers[i], numberRadius, (i + 1) * 30);
-  }
-
-  icon = lv_label_create(lv_scr_act(), nullptr);
-  lv_label_set_long_mode(icon, LV_LABEL_LONG_CROP);
-  lv_label_set_align(icon, LV_LABEL_ALIGN_CENTER);
-  lv_obj_set_size(icon, iconSize, iconSize);
-  lv_obj_set_style_local_pad_top(icon, LV_LABEL_PART_MAIN, LV_STATE_DEFAULT, (iconSize - 48) / 2);
-  lv_obj_set_style_local_bg_opa(icon, LV_LABEL_PART_MAIN, LV_STATE_DEFAULT, LV_OPA_COVER);
-  lv_obj_set_style_local_bg_color(icon, LV_LABEL_PART_MAIN, LV_STATE_DEFAULT, LV_COLOR_BLACK);
-  lv_obj_set_style_local_radius(icon, LV_LABEL_PART_MAIN, LV_STATE_DEFAULT, LV_RADIUS_CIRCLE);
-
-  hourHand = {CreateHand(18, LV_COLOR_BLACK), CreateHand(12, hourColor)};
-  minuteHand = {CreateHand(13, LV_COLOR_BLACK), CreateHand(7, LV_COLOR_WHITE)};
-  lv_obj_t* hub = lv_obj_create(lv_scr_act(), nullptr);
-  lv_obj_set_size(hub, 18, 18);
-  lv_obj_align(hub, nullptr, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_set_style_local_radius(hub, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, LV_RADIUS_CIRCLE);
-  lv_obj_set_style_local_bg_color(hub, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, LV_COLOR_WHITE);
-
-  picture = lv_obj_create(lv_scr_act(), nullptr);
-  lv_obj_set_size(picture, LV_HOR_RES, LV_VER_RES);
-  lv_obj_align(picture, nullptr, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_set_style_local_bg_color(picture, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, LV_COLOR_BLACK);
-  lv_obj_set_style_local_radius(picture, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, LV_RADIUS_CIRCLE);
-  lv_obj_set_style_local_border_width(picture, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, 16);
-  lv_obj_set_hidden(picture, true);
-  pictureIcon = lv_label_create(picture, nullptr);
-
-  lv_obj_t* button = lv_obj_create(lv_scr_act(), nullptr);
-  lv_obj_set_size(button, LV_HOR_RES, LV_VER_RES);
-  lv_obj_align(button, nullptr, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_set_style_local_bg_opa(button, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, LV_OPA_TRANSP);
-  button->user_data = this;
-  lv_obj_set_event_cb(button, TapHandler);
 
   taskRefresh = lv_task_create(RefreshTaskCallback, 100, LV_TASK_PRIO_MID, this);
   Refresh();
@@ -159,53 +197,11 @@ WatchFaceKids::~WatchFaceKids() {
   lv_obj_clean(lv_scr_act());
 }
 
-void WatchFaceKids::DrawDial(const lv_obj_t* obj, const lv_area_t* clip) const {
-  const lv_coord_t x = obj->coords.x1 + center;
-  const lv_coord_t y = obj->coords.y1 + center;
-  const auto line = [&](int16_t angle, int16_t inner, int16_t outer, lv_coord_t width, lv_color_t color) {
-    lv_draw_line_dsc_t style;
-    lv_draw_line_dsc_init(&style);
-    style.width = width;
-    style.color = color;
-    lv_point_t from = OnDial(inner, angle);
-    lv_point_t to = OnDial(outer, angle);
-    from = {static_cast<lv_coord_t>(from.x - center + x), static_cast<lv_coord_t>(from.y - center + y)};
-    to = {static_cast<lv_coord_t>(to.x - center + x), static_cast<lv_coord_t>(to.y - center + y)};
-    lv_draw_line(&from, &to, clip, &style);
-  };
-
-  for (uint8_t i = 0; i < dial.count; i++) {
-    const auto& wedge = dial.wedges[i];
-    lv_draw_line_dsc_t style;
-    lv_draw_line_dsc_init(&style);
-    style.width = wedge.kind == Wedge::Kind::Ahead ? ringWidth : dialRadius;
-    style.color = ColorOf(wedge);
-    // LVGL counts from three o'clock
-    const uint16_t start = (MinuteAngle(wedge.from) + 270) % 360;
-    const uint16_t length = std::min<uint32_t>((wedge.to - wedge.from) / secondsPerDegree, 359);
-    if (length > 0) {
-      lv_draw_arc(x, y, dialRadius, start, (start + length) % 360, clip, &style);
-    }
-  }
-  for (uint8_t i = 1; i < dial.count; i++) {
-    line(MinuteAngle(dial.wedges[i].from), dialRadius - ringWidth, dialRadius, 3, LV_COLOR_BLACK);
-  }
-  for (uint8_t minute = 0; minute < 60; minute++) {
-    const int16_t angle = minute * 6;
-    const bool colored = std::any_of(dial.wedges.begin(), dial.wedges.begin() + dial.count, [angle](const Wedge& wedge) {
-      return Covers(wedge, angle);
-    });
-    if (minute % 5 == 0) {
-      line(angle, dialRadius - 10, dialRadius, 4, colored ? LV_COLOR_BLACK : LV_COLOR_WHITE);
-    } else {
-      line(angle, dialRadius - 5, dialRadius, 2, colored ? LV_COLOR_BLACK : LV_COLOR_GRAY);
-    }
-  }
-}
-
 void WatchFaceKids::Refresh() {
-  if (pictureLength > 0 && lv_tick_elaps(pictureStart) >= pictureLength) {
-    HidePicture();
+  if (praise != Praise::None && lv_tick_elaps(praiseStart) >= (praise == Praise::Check ? checkMilliseconds : endMilliseconds)) {
+    praise = Praise::None;
+    lv_obj_invalidate(canvas);
+    shownSecond = 255;
   }
   dateTimeController.CurrentDateTime(); // updates the fields below
   if (dateTimeController.Seconds() == shownSecond) {
@@ -214,126 +210,255 @@ void WatchFaceKids::Refresh() {
   shownSecond = dateTimeController.Seconds();
   const uint32_t now = (dateTimeController.Hours() * 60 + dateTimeController.Minutes()) * 60 + shownSecond;
 
-  ShowDial();
-  if (now / secondsPerDegree != shownTenSeconds) {
-    shownTenSeconds = now / secondsPerDegree;
-    MoveHands(now);
+  // Drawing the whole screen is slow, so only when something moves that can be seen
+  auto nextView = routineController.GetView();
+  nextView.sunrise &= 0xfc;
+  auto nextDial = routineController.GetDial();
+  nextDial.now -= nextDial.now % secondsPerDegree;
+  if (nextView != view || nextDial != dial || now / secondsPerDegree != tenSeconds) {
+    view = nextView;
+    dial = nextDial;
+    tenSeconds = now / secondsPerDegree;
+    lv_obj_invalidate(canvas);
   }
-  ShowRoutine(routineController.GetView(), now);
+
+  // The colored screens have no room for them
+  const bool plainClock = view.phase == Phase::Idle && praise != Praise::End;
   batteryIcon.SetBatteryPercentage(batteryController.PercentRemaining());
-  lv_obj_set_hidden(charging, !batteryController.IsPowerPresent());
+  lv_obj_set_hidden(batteryIcon.GetObject(), !plainClock);
+  lv_obj_set_hidden(charging, !plainClock || !batteryController.IsPowerPresent());
 }
 
-void WatchFaceKids::ShowDial() {
-  auto next = routineController.GetDial();
-  for (uint8_t i = 0; i < next.count; i++) {
-    next.wedges[i].from -= next.wedges[i].from % secondsPerDegree;
-    next.wedges[i].to -= next.wedges[i].to % secondsPerDegree;
+void WatchFaceKids::Draw(const lv_area_t* clip) const {
+  if (praise == Praise::End) {
+    DrawEnd(clip);
+    return;
   }
-  if (next.count == dial.count && next.wedges == dial.wedges) {
-    return; // drawing the whole dial is slow
+  switch (view.phase) {
+    case Phase::Idle:
+    case Phase::Run:
+      DrawClock(clip);
+      break;
+    case Phase::Wake:
+      DrawSunrise(clip);
+      break;
+    case Phase::Ask:
+      DrawQuestion(clip);
+      break;
+    case Phase::Late:
+      DrawLate(clip);
+      break;
   }
-  dial = next;
-  lv_obj_invalidate(dialObject);
-  for (uint8_t i = 0; i < numbers.size(); i++) {
-    const bool colored = std::any_of(dial.wedges.begin(), dial.wedges.begin() + dial.count, [i](const Wedge& wedge) {
-      // The whole number, not only its middle: black disappears beside the wedge
-      const int16_t angle = (i + 1) * 30;
-      return wedge.kind != Wedge::Kind::Ahead && Covers(wedge, (angle - 9) % 360) && Covers(wedge, (angle + 9) % 360);
+}
+
+void WatchFaceKids::DrawClock(const lv_area_t* clip) const {
+  constexpr lv_point_t middle {center, center};
+  const uint32_t now = tenSeconds * secondsPerDegree;
+  Box(clip, screenArea, LV_COLOR_BLACK);
+
+  // What is left of the routine
+  const auto left = [now](const Slice& slice) {
+    return std::max(slice.from, now);
+  };
+  for (uint8_t i = 0; i < dial.count; i++) {
+    const auto& slice = dial.slices[i];
+    if (slice.to > now) {
+      Arc(clip, middle, dialRadius, ringWidth, left(slice), slice.to, SliceColor(slice.color));
+      if (slice.from > now) {
+        const int16_t start = MinuteAngle(slice.from);
+        Line(clip, OnCircle(middle, dialRadius - ringWidth, start), OnCircle(middle, dialRadius, start), 3, LV_COLOR_BLACK);
+      }
+    }
+  }
+  for (int16_t minute = 0; minute < 60; minute++) {
+    const int16_t angle = minute * 6;
+    const bool five = minute % 5 == 0;
+    const bool colored = std::any_of(dial.slices.begin(), dial.slices.begin() + dial.count, [&](const Slice& slice) {
+      return slice.to > now &&
+             static_cast<uint32_t>((angle - MinuteAngle(left(slice)) + 360) % 360) <= (slice.to - left(slice)) / secondsPerDegree;
     });
-    KidsStyle::SetColor(numbers[i], colored ? LV_COLOR_BLACK : LV_COLOR_WHITE);
+    Line(clip,
+         OnCircle(middle, five ? 109 : 114, angle),
+         OnCircle(middle, dialRadius, angle),
+         five ? 4 : 2,
+         colored ? LV_COLOR_BLACK
+         : five  ? LV_COLOR_WHITE
+                 : LV_COLOR_GRAY);
   }
-}
+  for (int16_t hour = 1; hour <= 12; hour++) {
+    char text[4];
+    std::snprintf(text, sizeof(text), "%d", hour);
+    Text(clip, text, jetbrains_mono_bold_28, OnCircle(middle, numberRadius, hour * 30), LV_COLOR_WHITE);
+  }
 
-void WatchFaceKids::MoveHands(uint32_t secondOfDay) {
-  hourPoints = {OnDial(0, 0), OnDial(hourLength, HourAngle(secondOfDay))};
-  minutePoints = {OnDial(0, 0), OnDial(minuteLength, MinuteAngle(secondOfDay))};
-  for (auto* hand : hourHand) {
-    lv_line_set_points(hand, hourPoints.data(), hourPoints.size());
-  }
-  for (auto* hand : minuteHand) {
-    lv_line_set_points(hand, minutePoints.data(), minutePoints.size());
-  }
-}
-
-void WatchFaceKids::ShowRoutine(const View& view, uint32_t secondOfDay) {
-  uint8_t iconId = 0;
+  uint8_t icon = 0;
   lv_color_t color = KidsStyle::yellow;
-  if (view.phase == View::Phase::Running) {
-    iconId = view.icon;
-    color = view.remainingSeconds >= 0 ? KidsStyle::StepColor(view.color) : KidsStyle::orange;
-    if (view.stepIndex != shownStep && !pictureIsPraise) {
-      shownStep = view.stepIndex;
-      ShowPicture(view.icon, color, stepPictureMilliseconds, false);
+  if (praise == Praise::Check) {
+    icon = KidsStyle::iconCheck;
+    color = KidsStyle::brightGreen;
+  } else if (view.phase == Phase::Run) {
+    icon = view.icon;
+    color = view.active ? KidsStyle::StepColor(view.color) : KidsStyle::dimmed;
+  } else if (view.starToday) {
+    icon = KidsStyle::iconStar;
+  }
+  if (icon != 0) {
+    // Below, above, left or right of the middle: wherever the hands are farthest away
+    const auto distance = [now](int16_t angle) {
+      return std::min(AngleBetween(angle, HourAngle(now)), AngleBetween(angle, MinuteAngle(now)));
+    };
+    int16_t best = 180;
+    for (int16_t angle : {0, 270, 90}) {
+      best = distance(angle) > distance(best) ? angle : best;
+    }
+    const auto place = OnCircle(middle, iconRadius, best);
+    Disc(clip, place, 29, LV_COLOR_BLACK);
+    Icon(clip, icon, kids_icons_48, place, color);
+  }
+  Hand(clip, HourAngle(now), 48, 12, hourColor);
+  Hand(clip, MinuteAngle(now), 100, 7, LV_COLOR_WHITE);
+  Disc(clip, middle, 9, LV_COLOR_WHITE);
+}
+
+void WatchFaceKids::DrawSunrise(const lv_area_t* clip) const {
+  const auto risen = [this](lv_color_t night, lv_color_t day) {
+    return lv_color_mix(day, night, view.sunrise);
+  };
+  const auto horizon = risen(LV_COLOR_MAKE(0x3a, 0x2b, 0x5c), LV_COLOR_MAKE(0xff, 0xc4, 0x8c));
+  Fade(clip, {0, 0, size - 1, center - 1}, risen(LV_COLOR_MAKE(0x14, 0x1b, 0x3a), LV_COLOR_MAKE(0x6f, 0xa8, 0xdc)), horizon);
+  Fade(clip, {0, center, size - 1, size - 1}, horizon, risen(LV_COLOR_MAKE(0x5c, 0x3a, 0x4f), LV_COLOR_MAKE(0xff, 0xe6, 0xb0)));
+  const lv_point_t sun {center, static_cast<lv_coord_t>(228 - 132 * view.sunrise / 255)};
+  Disc(clip, sun, 67, LV_COLOR_MAKE(0xff, 0xd2, 0x7a), LV_OPA_20);
+  Disc(clip, sun, 46, LV_COLOR_MAKE(0xff, 0xc9, 0x5a), LV_OPA_40);
+  Disc(clip, sun, 31, LV_COLOR_MAKE(0xff, 0xb9, 0x38));
+  Disc(clip, {36, 348}, 150, risen(LV_COLOR_MAKE(0x1e, 0x2a, 0x28), LV_COLOR_MAKE(0x6d, 0xaa, 0x5c)));
+  Disc(clip, {204, 360}, 140, risen(LV_COLOR_MAKE(0x22, 0x33, 0x30), LV_COLOR_MAKE(0x7f, 0xbf, 0x6a)));
+}
+
+void WatchFaceKids::DrawQuestion(const lv_area_t* clip) const {
+  Box(clip, screenArea, KidsStyle::cream);
+  constexpr lv_point_t corner {26, 26};
+  for (uint8_t i = 0; i < dial.count; i++) {
+    Arc(clip,
+        corner,
+        22,
+        9,
+        std::max(dial.slices[i].from, dial.now),
+        std::max(dial.slices[i].to, dial.now),
+        SliceColor(dial.slices[i].color));
+  }
+  Line(clip, corner, OnCircle(corner, 22, MinuteAngle(dial.now)), 2, KidsStyle::ink);
+
+  Icon(clip, view.askIcon, kids_icons_96, {98, 66}, KidsStyle::ink);
+  Icon(clip, KidsStyle::iconQuestion, kids_icons_96, {184, 66}, LV_COLOR_MAKE(0x6b, 0x6b, 0x70));
+  Box(clip, yesButton, KidsStyle::green, 22);
+  Icon(clip, KidsStyle::iconCheck, kids_icons_96, {61, 181}, LV_COLOR_WHITE);
+  Box(clip, notYetButton, KidsStyle::amber, 22);
+  Icon(clip, KidsStyle::iconNotYet, kids_icons_96, {179, 181}, LV_COLOR_WHITE);
+}
+
+void WatchFaceKids::DrawLate(const lv_area_t* clip) const {
+  Box(clip, screenArea, KidsStyle::orange);
+  Disc(clip, door, doorRadius, LV_COLOR_WHITE);
+  Icon(clip, view.doorIcon, kids_icons_96, door, KidsStyle::ink);
+  char late[8];
+  std::snprintf(late, sizeof(late), "+%u", view.lateMinutes);
+  Text(clip, late, jetbrains_mono_42, {186, 80}, LV_COLOR_WHITE);
+  for (uint8_t i = 0; i < view.openCount; i++) {
+    const auto area = OpenButton(i, view.openCount);
+    Box(clip, area, LV_COLOR_MAKE(0xff, 0xf4, 0xe8), 16);
+    Icon(clip, view.openIcons[i], kids_icons_48, {static_cast<lv_coord_t>(area.x1 + openSize / 2), openTop + openSize / 2}, KidsStyle::ink);
+  }
+}
+
+void WatchFaceKids::DrawEnd(const lv_area_t* clip) const {
+  if (!view.starToday) {
+    Box(clip, screenArea, KidsStyle::cream);
+    Icon(clip, KidsStyle::iconBye, kids_icons_96, {center, center}, KidsStyle::gold);
+    return;
+  }
+  Fade(clip, screenArea, LV_COLOR_MAKE(0xff, 0xf4, 0xc2), LV_COLOR_MAKE(0xff, 0xd6, 0x6b));
+  const bool treat = stars > 0 && stars % starGoal == 0;
+  const uint8_t collected = treat ? starGoal : stars % starGoal;
+  Icon(clip, treat ? treatIcon : KidsStyle::iconStar, kids_icons_96, {center, 66}, KidsStyle::gold);
+  constexpr uint8_t perRow = 7;
+  if (starGoal <= perRow) {
+    for (uint8_t i = 0; i < starGoal; i++) {
+      const auto x = static_cast<lv_coord_t>(center + (2 * i - (starGoal - 1)) * 16);
+      Icon(clip, i < collected ? KidsStyle::iconStar : KidsStyle::iconStarEmpty, kids_icons_28, {x, 146}, KidsStyle::gold);
     }
   } else {
-    shownStep = -1;
-    if (dial.count > 0) {
-      iconId = view.nextIcon; // starts within the hour
-    } else if (view.starToday) {
-      iconId = KidsStyle::iconStar;
-    }
+    char text[12];
+    std::snprintf(text, sizeof(text), "%u/%u", collected, starGoal);
+    Text(clip, text, jetbrains_mono_bold_28, {center, 146}, KidsStyle::gold);
   }
-  lv_obj_set_hidden(icon, iconId == 0);
-  if (iconId == 0) {
-    return;
+  if (!treat) {
+    Icon(clip, treatIcon, kids_icons_48, {center, 200}, KidsStyle::ink);
   }
-  KidsStyle::SetIcon(icon, kids_icons_48, iconId);
-  KidsStyle::SetColor(icon, color);
-
-  // Below, above, left or right of the middle: wherever the hands are farthest away
-  int16_t best = 180;
-  int16_t bestDistance = -1;
-  for (int16_t angle : {180, 0, 270, 90}) {
-    const int16_t distance = std::min(AngleBetween(angle, HourAngle(secondOfDay)), AngleBetween(angle, MinuteAngle(secondOfDay)));
-    if (distance > bestDistance) {
-      best = angle;
-      bestDistance = distance;
-    }
-  }
-  PlaceOnDial(icon, iconRadius, best);
 }
 
-void WatchFaceKids::ShowPicture(uint8_t iconId, lv_color_t color, uint32_t milliseconds, bool praise) {
-  pictureStart = lv_tick_get();
-  pictureLength = milliseconds;
-  pictureIsPraise = praise;
-  KidsStyle::SetIcon(pictureIcon, kids_icons_96, iconId);
-  KidsStyle::SetColor(pictureIcon, color);
-  lv_obj_align(pictureIcon, nullptr, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_set_style_local_border_color(picture, LV_OBJ_PART_MAIN, LV_STATE_DEFAULT, color);
-  lv_obj_set_hidden(picture, false);
+void WatchFaceKids::ShowCheck() {
+  praise = Praise::Check;
+  praiseStart = lv_tick_get();
+  motorController.RunPattern(1, 60, 0);
 }
 
-void WatchFaceKids::HidePicture() {
-  pictureLength = 0;
-  pictureIsPraise = false;
-  lv_obj_set_hidden(picture, true);
-  shownSecond = 255; // the next step's picture follows at once
+void WatchFaceKids::ShowEnd() {
+  const auto options = routineController.GetOptions();
+  stars = routineController.GetRewards().stars;
+  starGoal = std::max<uint8_t>(options.starGoal, 1);
+  treatIcon = options.treatIcon;
+  praise = Praise::End;
+  praiseStart = lv_tick_get();
+  motorController.RunPattern(5, 60, 160);
 }
 
-void WatchFaceKids::OnTap() {
-  if (pictureLength > 0) {
-    // Not a finished step, so that a double tap can't skip one
-    if (!pictureIsPraise) {
-      HidePicture();
+void WatchFaceKids::OnTap(lv_point_t point) {
+  if (praise != Praise::None) {
+    return; // so that a double tap doesn't hit what comes next
+  }
+  const auto complete = [this](uint8_t step) {
+    if (routineController.CompleteStep(step)) {
+      routineController.GetView().phase == Phase::Idle ? ShowEnd() : ShowCheck();
     }
-    return;
+  };
+  // What the child saw counts, not what may have changed since
+  switch (view.phase) {
+    case Phase::Wake:
+      routineController.SkipSunrise();
+      break;
+    case Phase::Run:
+      if (view.active) {
+        complete(view.step);
+      }
+      break;
+    case Phase::Ask:
+      if (Contains(yesButton, point) && routineController.Answer(true)) {
+        routineController.GetView().phase == Phase::Idle ? ShowEnd() : ShowCheck();
+      } else if (Contains(notYetButton, point) && routineController.Answer(false)) {
+        motorController.RunPattern(1, 60, 0);
+      }
+      break;
+    case Phase::Late: {
+      const int32_t x = point.x - door.x;
+      const int32_t y = point.y - door.y;
+      if (x * x + y * y <= doorRadius * doorRadius) {
+        complete(view.step);
+        break;
+      }
+      for (uint8_t i = 0; i < view.openCount; i++) {
+        if (Contains(OpenButton(i, view.openCount), point)) {
+          complete(view.openSteps[i]);
+        }
+      }
+      break;
+    }
+    case Phase::Idle:
+      break;
   }
-  if (!routineController.CompleteCurrentStep()) {
-    return;
-  }
-  const auto view = routineController.GetView();
-  if (view.phase == View::Phase::Running) {
-    ShowPicture(KidsStyle::iconCheck, KidsStyle::green, checkMilliseconds, true);
-    motorController.RunPattern(1, 60, 0);
-  } else {
-    ShowPicture(view.starToday ? KidsStyle::iconStar : KidsStyle::iconCheck,
-                view.starToday ? KidsStyle::yellow : KidsStyle::green,
-                finishMilliseconds,
-                true);
-    motorController.RunPattern(5, 60, 160);
-  }
+  shownSecond = 255;
+  lv_obj_invalidate(canvas);
+  Refresh();
 }
 
 bool WatchFaceKids::OnTouchEvent(TouchEvents event) {

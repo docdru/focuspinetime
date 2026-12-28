@@ -18,7 +18,7 @@
       "sources": [
          {
             "file": "JetBrainsMono-Bold.ttf",
-            "range": "0x30-0x39"
+            "range": "0x2b, 0x2f, 0x30-0x39"
          }
       ],
       "bpp": 2,
@@ -104,6 +104,17 @@
       ],
       "bpp": 2,
       "size": 48,
+      "compress": true
+   },
+   "kids_icons_28": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 28,
       "compress": true
    }
 }

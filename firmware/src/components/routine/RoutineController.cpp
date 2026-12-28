@@ -10,9 +10,10 @@ using namespace Pinetime::Controllers;
 namespace {
   constexpr const char* directory = "/routine";
   constexpr const char* planFile = "/routine/plan.dat";
-  constexpr const char* resultsFile = "/routine/results.dat";
+  constexpr const char* resultsFile = "/routine/progress.dat";
   constexpr const char* temporaryFile = "/routine/new.dat";
-  constexpr size_t resultsSize = Routine::progressSize + Routine::maxRecords * Routine::recordSize;
+  constexpr size_t recordsOffset = Routine::progressSize + Routine::rewardsSize;
+  constexpr size_t resultsSize = recordsOffset + Routine::maxRecords * Routine::recordSize;
 
   class Lock {
   public:
@@ -42,9 +43,10 @@ void RoutineController::Init() {
   size_t size = ReadFile(planFile, buffer.get(), Routine::maxPlanSize);
   engine.SetPlan(buffer.get(), size);
   size = ReadFile(resultsFile, buffer.get(), resultsSize);
-  if (size >= Routine::progressSize) {
+  if (size >= recordsOffset) {
     engine.RestoreProgress(buffer.get());
-    engine.RestoreRecords(buffer.get() + Routine::progressSize, size - Routine::progressSize);
+    engine.RestoreRewards(buffer.get() + Routine::progressSize);
+    engine.RestoreRecords(buffer.get() + recordsOffset, size - recordsOffset);
   }
 }
 
@@ -99,7 +101,8 @@ void RoutineController::Save() {
     Lock lock(mutex);
     if (resultsChanged) {
       engine.SaveProgress(buffer.get());
-      size = Routine::progressSize + engine.SaveRecords(buffer.get() + Routine::progressSize);
+      engine.SaveRewards(buffer.get() + Routine::progressSize);
+      size = recordsOffset + engine.SaveRecords(buffer.get() + recordsOffset);
       resultsChanged = false;
     }
   }
@@ -108,12 +111,44 @@ void RoutineController::Save() {
   }
 }
 
-bool RoutineController::CompleteCurrentStep() {
+bool RoutineController::SkipSunrise() {
   const auto now = Now();
   Lock lock(mutex);
-  const bool done = engine.CompleteCurrentStep(now);
-  resultsChanged |= done;
-  return done;
+  const bool changed = engine.SkipSunrise(now);
+  resultsChanged |= changed;
+  return changed;
+}
+
+bool RoutineController::CompleteStep(uint8_t index) {
+  const auto now = Now();
+  Lock lock(mutex);
+  const bool changed = engine.CompleteStep(now, index);
+  resultsChanged |= changed;
+  return changed;
+}
+
+bool RoutineController::Answer(bool yes) {
+  const auto now = Now();
+  Lock lock(mutex);
+  const bool changed = engine.Answer(now, yes);
+  resultsChanged |= changed;
+  return changed;
+}
+
+void RoutineController::SetStars(uint16_t stars, bool clearStreak) {
+  Lock lock(mutex);
+  engine.SetStars(stars, clearStreak);
+  resultsChanged = true;
+}
+
+Routine::Rewards RoutineController::GetRewards() {
+  Lock lock(mutex);
+  return engine.GetRewards();
+}
+
+Routine::Options RoutineController::GetOptions() {
+  Lock lock(mutex);
+  return engine.GetOptions();
 }
 
 Routine::View RoutineController::GetView() {

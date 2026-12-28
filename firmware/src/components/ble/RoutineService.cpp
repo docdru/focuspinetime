@@ -15,11 +15,12 @@ namespace {
   constexpr ble_uuid128_t statusUuid {Uuid(2)};
   constexpr ble_uuid128_t resultsUuid {Uuid(3)};
 
-  enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3 };
+  enum class Command : uint8_t { Begin = 1, Data = 2, Commit = 3, Stars = 4 };
 
   constexpr int errorBase = 0x90;
   constexpr int errorSequence = 0x9F;
   constexpr size_t maxDataHeader = 3;
+  constexpr size_t starsSize = 4;
 
   // Only a phone that was paired with the code on the watch's display may read or write
   constexpr ble_gatt_chr_flags readFlags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN;
@@ -59,13 +60,20 @@ int RoutineService::OnAccess(uint16_t attributeHandle, ble_gatt_access_ctxt* con
   }
   if (attributeHandle == statusHandle) {
     const auto status = routineController.GetStatus();
+    const auto rewards = routineController.GetRewards();
     const uint8_t data[] = {Routine::formatVersion,
                             status.entryCount,
                             static_cast<uint8_t>(status.planId),
                             static_cast<uint8_t>(status.planId >> 8),
                             static_cast<uint8_t>(status.planId >> 16),
                             static_cast<uint8_t>(status.planId >> 24),
-                            status.recordCount};
+                            status.recordCount,
+                            static_cast<uint8_t>(rewards.stars),
+                            static_cast<uint8_t>(rewards.stars >> 8),
+                            static_cast<uint8_t>(rewards.streak),
+                            static_cast<uint8_t>(rewards.streak >> 8),
+                            static_cast<uint8_t>(rewards.bestStreak),
+                            static_cast<uint8_t>(rewards.bestStreak >> 8)};
     return Append(context->om, data, sizeof(data));
   }
   if (attributeHandle == resultsHandle) {
@@ -114,6 +122,14 @@ int RoutineService::OnCommand(os_mbuf* om) {
       const auto error = routineController.SetPlan(buffer.data(), received);
       expected = received = 0;
       return error == Routine::PlanError::None ? 0 : errorBase + static_cast<int>(error);
+    }
+    case Command::Stars: {
+      uint8_t clearStreak = 0;
+      if (size != starsSize || os_mbuf_copydata(om, maxDataHeader, 1, &clearStreak) != 0) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+      }
+      routineController.SetStars(value, clearStreak != 0);
+      return 0;
     }
   }
   return BLE_ATT_ERR_REQ_NOT_SUPPORTED;

@@ -54,7 +54,7 @@ namespace {
       const auto event = e.Tick(t);
       if (event != Event::None) {
         char buf[32];
-        std::snprintf(buf, sizeof buf, "%u:%02u:%02u%c ", t.second / 3600, t.second / 60 % 60, t.second % 60, "-rsSOL"[(int) event]);
+        std::snprintf(buf, sizeof buf, "%u:%02u:%02u%c ", t.second / 3600, t.second / 60 % 60, t.second % 60, "-rwnSsAL"[(int) event]);
         out += buf;
       }
     }
@@ -87,16 +87,21 @@ namespace {
         Engine e;
         if (e.SetPlan(sealed.data(), sealed.size()) == PlanError::None) {
           e.Tick(At(7, 0));
-          e.GetView(At(7, 1));
+          for (int m = 0; m < 80; m += 7) {
+            e.Tick(At(7, m));
+            e.GetView(At(7, m));
+            e.GetDial(At(7, m));
+            e.Answer(At(7, m), m % 2 == 0);
+          }
         }
       }
     }
     auto noMinutes = good;
-    noMinutes[8 + 6 + 2] = 0;
+    noMinutes[16 + 8 + 2] = 0;
     noMinutes = Sealed(noMinutes);
     CHECK(Engine::Validate(noMinutes.data(), noMinutes.size()) == PlanError::Entry);
     auto wrongOrder = good;
-    wrongOrder[8] += 30;
+    wrongOrder[16] += 30;
     wrongOrder = Sealed(wrongOrder);
     CHECK(Engine::Validate(wrongOrder.data(), wrongOrder.size()) == PlanError::Order);
   }
@@ -109,104 +114,226 @@ namespace {
     CHECK(e.PlanId() == 0x12345678 && e.EntryCount() == 3);
   }
 
-  void EventsWithoutTaps() {
+  std::string DialText(const Engine& e, Moment now) {
+    std::string text;
+    const auto dial = e.GetDial(now);
+    for (uint8_t i = 0; i < dial.count; i++) {
+      const auto& s = dial.slices[i];
+      char buffer[40];
+      std::snprintf(buffer,
+                    sizeof(buffer),
+                    "%u:%02u-%u:%02u%s ",
+                    static_cast<unsigned>(s.from / 3600),
+                    static_cast<unsigned>(s.from / 60 % 60),
+                    static_cast<unsigned>(s.to / 3600),
+                    static_cast<unsigned>(s.to / 60 % 60),
+                    s.done ? "+" : "");
+      text += buffer;
+    }
+    return text;
+  }
+
+  // Wake 7:00, first step 7:05, leave 7:50. See protocol/vectors/school-morning.json
+  void EventsFollowTheClock() {
     auto e = Morning();
-    // 10 min dressed: reminder at half. Then overdue at the end, two more nudges. Leave at 7:45, two more nudges.
-    Expect(Run(e, At(6, 59), At(8, 30)), "7:00:00S 7:05:00r 7:10:00O 7:12:00O 7:14:00O 7:45:00L 7:47:00L 7:49:00L ");
-    CHECK(e.RecordCount() == 1);
+    // The sunrise is cut short by the first step. Questions stay until they are answered, so nothing else asks.
+    Expect(Run(e, At(6, 59), At(7, 14, 59)),
+           "7:00:00S 7:00:30w 7:01:00w 7:01:30w 7:02:00w 7:02:30w 7:03:00w 7:03:30w 7:04:00w 7:04:30w 7:05:00s 7:08:00A ");
+    CHECK(e.GetView(At(7, 14)).phase == Phase::Ask && e.GetView(At(7, 14)).askIcon == 26);
+    CHECK(e.Answer(At(7, 14, 59), true));
+    // The next one was waiting: "dressed?", due at 7:13. Behind it, breakfast has begun without a tap.
+    Expect(Run(e, At(7, 15), At(7, 15, 30)), "7:15:00A ");
+    CHECK(e.GetView(At(7, 15, 30)).askIcon == 1);
+    e.Answer(At(7, 15, 30), true);
+    CHECK(e.GetView(At(7, 15, 30)).icon == 2 && e.GetView(At(7, 15, 30)).active);
+  }
+
+  void RemindersUnlessDone() {
+    auto e = Morning();
+    Run(e, At(6, 59), At(7, 6));
+    CHECK(e.GetView(At(7, 6)).active && e.GetView(At(7, 6)).icon == 1);
+    CHECK(e.CompleteStep(At(7, 6), 0));
+    CHECK(!e.CompleteStep(At(7, 6), 0));
+    const auto v = e.GetView(At(7, 7));
+    CHECK(v.phase == Phase::Run && v.icon == 1 && !v.active); // stays, faded, until breakfast begins
+    std::string got = Run(e, At(7, 7), At(7, 9));
+    Expect(got, "7:08:00A ");
+    e.Answer(At(7, 9), true);
+    // No reminder and no question for the finished step. Breakfast: 1/2 and 3/4 of 17 minutes
+    Expect(Run(e, At(7, 9, 1), At(7, 31, 59)), "7:15:00s 7:23:30r 7:27:45r ");
+    CHECK(e.GetView(At(7, 31)).icon == 2);
+  }
+
+  void NotYetAsksAgain() {
+    auto e = Morning();
+    Run(e, At(6, 59), At(7, 5, 10));
+    e.CompleteStep(At(7, 5, 10), 0);
+    Expect(Run(e, At(7, 5, 11), At(7, 8)), "7:08:00A ");
+    CHECK(e.Answer(At(7, 8), false));
+    CHECK(!e.Answer(At(7, 8), false));
+    Expect(Run(e, At(7, 8, 1), At(7, 10)), "7:10:00A ");
+    e.Answer(At(7, 10), false);
+    Expect(Run(e, At(7, 10, 1), At(7, 12)), "7:12:00A ");
+    e.Answer(At(7, 12), false); // the third time was the last
+    Expect(Run(e, At(7, 12, 1), At(7, 22)), "7:15:00s ");
+  }
+
+  void YesToAStepMarksItDone() {
+    auto e = Morning();
+    Run(e, At(6, 59), At(7, 8));
+    e.Answer(At(7, 8), true);
+    Expect(Run(e, At(7, 8, 1), At(7, 13)), "7:10:00r 7:13:00A ");
+    CHECK(e.GetView(At(7, 13)).askIcon == 1);
+    e.Answer(At(7, 13), true);
+    CHECK(!e.GetView(At(7, 13)).active);
+    Expect(DialText(e, At(7, 13)), "7:00-7:05 7:05-7:15+ 7:15-7:32 7:32-7:38 7:38-7:43 7:43-7:48 7:48-7:50 ");
+  }
+
+  // Answers everything with yes, and leaves at the given time
+  void Leave(Engine& e, uint16_t date, Moment out) {
+    for (Moment t = At(6, 59, 0, date); t.second <= out.second; t.second++) {
+      e.Tick(t);
+      e.Answer(t, true);
+    }
+    CHECK(e.CompleteStep(out, 5));
+  }
+
+  void OutInTimeEarnsAStar() {
+    auto e = Morning();
+    Leave(e, monday, At(7, 50));
+    const auto v = e.GetView(At(7, 50));
+    CHECK(v.phase == Phase::Idle && v.starToday && v.finishedToday);
+    CHECK(e.GetRewards().stars == 1 && e.GetRewards().streak == 1 && e.GetRewards().bestStreak == 1);
+    Expect(Run(e, At(7, 50, 1), At(8, 30)), "");
+    CHECK(e.RecordCount() == 1 && DialText(e, At(7, 51)).empty());
+    uint8_t r[recordSize];
+    e.SaveRecords(r);
+    // Breakfast is never asked for and was not tapped
+    CHECK(r[4] == 6 && r[5] == 3 && r[6] == 0b111101 && (r[8] | r[9] << 8) == 7 * 60 + 50);
+  }
+
+  void LateKnocksAndKeepsTheOpenSteps() {
+    auto e = Morning();
+    for (Moment t = At(6, 59); t.second < At(7, 50).second; t.second++) {
+      e.Tick(t);
+      e.Answer(t, false);
+    }
+    Expect(Run(e, At(7, 50), At(7, 53)), "7:50:00L 7:52:00L ");
+    auto v = e.GetView(At(7, 53));
+    CHECK(v.phase == Phase::Late && v.lateMinutes == 3 && v.doorIcon == 6 && v.openCount == 3);
+    CHECK(v.openSteps[0] == 2 && v.openSteps[2] == 4);
+    CHECK(e.CompleteStep(At(7, 53), 4));
+    v = e.GetView(At(7, 53));
+    CHECK(v.openCount == 3 && v.openSteps[0] == 1 && v.openIcons[2] == 4);
+    CHECK(e.CompleteStep(At(7, 53), 5));
+    v = e.GetView(At(7, 53));
+    CHECK(v.phase == Phase::Idle && v.finishedToday && !v.starToday && e.GetRewards().stars == 0);
+  }
+
+  void ForgottenRoutineCloses() {
+    auto e = Morning();
+    Run(e, At(6, 59), At(8, 10));
+    CHECK(e.RecordCount() == 1 && e.GetView(At(8, 10)).phase == Phase::Idle);
     uint8_t r[recordSize];
     e.SaveRecords(r);
     CHECK(r[5] == 0 && r[6] == 0 && r[8] == 0xff && r[9] == 0xff);
-    CHECK(!e.GetView(At(8, 30)).starToday && !e.GetView(At(8, 30)).finishedToday);
   }
 
-  void OnTimeEarnsAStar() {
+  void StepsAreCutAtWakeTime() {
     auto e = Morning();
-    Run(e, At(6, 59), At(7, 4));
-    CHECK(e.CompleteCurrentStep(At(7, 4)));
-    auto v = e.GetView(At(7, 4));
-    CHECK(v.stepIndex == 1 && v.icon == 2 && v.doneMask == 1);
-    CHECK(v.remainingSeconds == 23 * 60); // early: breakfast still ends at 7:27
-    // Its planned start still gives a signal, then reminders at 1/2 and 3/4 of 17 minutes
-    Expect(Run(e, At(7, 4, 1), At(7, 26)), "7:10:00s 7:18:30r 7:22:45r ");
-    for (int i = 0; i < 5; i++) {
-      CHECK(e.GetView(At(7, 45)).phase == View::Phase::Running);
-      CHECK(e.CompleteCurrentStep(At(7, 45)));
-    }
-    v = e.GetView(At(7, 45));
-    CHECK(v.phase == View::Phase::Idle && v.starToday && v.finishedToday);
-    CHECK(!e.CompleteCurrentStep(At(7, 45)));
-    Expect(Run(e, At(7, 45, 1), At(8, 30)), "");
-    CHECK(e.RecordCount() == 1);
-    uint8_t r[recordSize];
-    e.SaveRecords(r);
-    CHECK(r[4] == 6 && r[5] == 3 && r[6] == 0x3f && (r[8] | r[9] << 8) == 7 * 60 + 45);
+    const uint16_t wednesday = monday + 2;
+    // 53 minutes of steps in 45 minutes: no sunrise, and getting dressed is shorter
+    CHECK(e.Tick(At(7, 0, 0, wednesday)) == Event::Start);
+    Expect(DialText(e, At(7, 0, 0, wednesday)), "7:00-7:22 7:22-7:39 7:39-7:43 7:43-7:45 ");
+    CHECK(e.GetView(At(7, 0, 0, wednesday)).phase == Phase::Run);
+    // Only the last hour before leaving fits on the clock. The hand waits at its beginning.
+    e.Tick(At(18, 40, 0, wednesday));
+    const auto dial = e.GetDial(At(18, 45, 0, wednesday));
+    Expect(DialText(e, At(18, 45, 0, wednesday)), "19:00-19:55 19:55-20:00 ");
+    CHECK(dial.now == 19 * 3600 && dial.leave == 20 * 3600);
   }
 
-  void LateIsDoneWithoutStar() {
+  void QuietTimeEndsWithANudge() {
     auto e = Morning();
-    Run(e, At(6, 59), At(7, 46));
-    CHECK(e.GetView(At(7, 46)).secondsToLeave == -60);
-    for (int i = 0; i < 6; i++) {
-      e.CompleteCurrentStep(At(7, 46));
-    }
-    const auto v = e.GetView(At(7, 46));
-    CHECK(v.finishedToday && !v.starToday);
+    const uint16_t wednesday = monday + 2;
+    const auto events = Run(e, At(18, 29, 0, wednesday), At(19, 56, 0, wednesday));
+    CHECK(events.find("18:39:30w 19:54:00n 19:55:00s ") != std::string::npos);
+  }
+
+  void ATapEndsTheSunrise() {
+    auto e = Morning();
+    Run(e, At(6, 59), At(7, 1));
+    CHECK(e.GetView(At(7, 1)).phase == Phase::Wake && e.GetView(At(7, 1)).sunrise == 51);
+    CHECK(e.SkipSunrise(At(7, 1)));
+    CHECK(!e.SkipSunrise(At(7, 1)));
+    const auto v = e.GetView(At(7, 1));
+    CHECK(v.phase == Phase::Run && v.icon == 1 && !v.active);
+    Expect(Run(e, At(7, 1, 1), At(7, 5)), "7:05:00s ");
   }
 
   void RestartKeepsProgress() {
     auto e = Morning();
     Run(e, At(6, 59), At(7, 8));
-    e.CompleteCurrentStep(At(7, 8));
+    e.Answer(At(7, 8), true);
+    e.CompleteStep(At(7, 9), 0);
+    e.SetStars(7, false);
     uint8_t p[progressSize];
+    uint8_t r[rewardsSize];
     e.SaveProgress(p);
+    e.SaveRewards(r);
     auto f = Morning();
     f.RestoreProgress(p);
-    CHECK(f.Tick(At(7, 9)) == Event::Start); // shows the routine again
-    CHECK(f.GetView(At(7, 9)).stepIndex == 1);
+    f.RestoreRewards(r);
+    CHECK(f.Tick(At(7, 10)) == Event::Start); // shows the routine again
+    CHECK(f.GetView(At(7, 10)).phase == Phase::Run && !f.GetView(At(7, 10)).active && f.GetRewards().stars == 7);
+    Expect(Run(f, At(7, 10, 1), At(7, 15)), "7:15:00s ");
   }
 
   void NewPlanDuringARoutine() {
     auto e = Morning();
     Run(e, At(6, 59), At(7, 8));
-    e.CompleteCurrentStep(At(7, 8));
+    e.Answer(At(7, 8), true);
+    e.CompleteStep(At(7, 8), 0);
     const auto same = Load("school-morning.bin");
     e.SetPlan(same.data(), same.size());
-    Expect(Run(e, At(7, 8, 1), At(7, 11)), "7:10:00s ");
-    CHECK(e.GetView(At(7, 11)).stepIndex == 1);
+    Expect(Run(e, At(7, 8, 1), At(7, 16)), "7:15:00s ");
     const auto empty = Load("empty.bin");
     e.SetPlan(empty.data(), empty.size());
-    CHECK(e.Tick(At(7, 12)) == Event::None);
-    CHECK(e.GetView(At(7, 12)).phase == View::Phase::Idle && e.RecordCount() == 0);
+    const auto o = e.GetOptions();
+    CHECK(o.evenReminders && o.starGoal == 10 && o.treatIcon == 70 && o.repeatMinutes == 5);
+    CHECK(e.Tick(At(7, 17)) == Event::None);
+    CHECK(e.GetView(At(7, 17)).phase == Phase::Idle && e.RecordCount() == 0);
   }
 
   void ClockChanges() {
     auto e = Morning();
     CHECK(e.Tick(At(3, 0)) == Event::None);
-    CHECK(e.Tick(At(7, 20)) == Event::Start); // no burst of missed events
-    CHECK(e.Tick(At(7, 20, 1)) == Event::None);
+    CHECK(e.Tick(At(7, 34)) == Event::Start); // no burst of missed signals
+    // Questions that were missed are still asked, "is it done?" only for the current step
+    CHECK(e.Tick(At(7, 34, 1)) == Event::Ask && e.GetView(At(7, 34, 1)).askIcon == 26);
+    e.Answer(At(7, 34, 1), true);
+    Expect(Run(e, At(7, 34, 2), At(7, 36)), "7:35:00r 7:36:00A ");
     CHECK(e.Tick(At(6, 0)) == Event::None);
     CHECK(e.Tick(At(7, 0)) == Event::Start);
   }
 
-  void IdleShowsTheNextRoutineOfToday() {
-    auto e = Morning();
-    const uint16_t wednesday = monday + 2;
-    CHECK(e.GetView(At(6, 0)).nextStart == 7 * 60 && e.GetView(At(6, 0)).nextIcon == 1);
-    CHECK(!e.GetView(At(6, 0, 0, monday + 1)).nextStart);
-    CHECK(e.GetView(At(12, 0, 0, wednesday)).nextStart == 18 * 60 + 30);
-  }
-
-  void OnlyTheLastResultsAreKept() {
+  void StreaksCountRoutineDays() {
     Engine e;
     for (int day = 0; day < 20; day++) {
-      std::vector<uint8_t> plan {'F', 'P', 1, 1, 0, 0, 0, 0, uint8_t(day), 80, 0, 1, 0, 1, 1, 0, 5, 0, 0, 0, 0, 0};
+      std::vector<uint8_t> plan {'F', 'P', 2, 1,  0, 0, 0, 0, 0, 0, 1, 3, 20, 5, 69, 0, uint8_t(day),
+                                 80,  0,   1, 10, 1, 1, 0, 6, 0, 5, 0, 0, 0,  0, 0,  0};
       plan = Sealed(plan);
       CHECK(e.SetPlan(plan.data(), plan.size()) == PlanError::None);
       const uint16_t date = 80 * 256 + day;
+      const uint32_t late = day == 3 ? 601 : 0;
       e.Tick({date, 256 * 60});
-      CHECK(e.CompleteCurrentStep({date, 256 * 60 + 5}));
+      CHECK(e.CompleteStep({date, 256 * 60 + late}, 0));
+      CHECK(e.GetRewards().streak == (day < 3 ? day + 1 : day - 3));
     }
+    CHECK(e.GetRewards().stars == 19 && e.GetRewards().bestStreak == 16);
+    e.SetStars(0, true);
+    CHECK(e.GetRewards().stars == 0 && e.GetRewards().streak == 0 && e.GetRewards().bestStreak == 16);
+    // Only the last results are kept
     std::vector<uint8_t> r(maxRecords * recordSize);
     CHECK(e.SaveRecords(r.data()) == r.size());
     CHECK(r[0] == 4 && r[r.size() - recordSize] == 19);
@@ -218,49 +345,23 @@ namespace {
   }
 }
 
-// "7:04-7:10c" = current step from 7:04 to 7:10; a = ahead, o = overdue
-std::string DialText(const Engine& e, Moment now) {
-  std::string text;
-  const auto dial = e.GetDial(now);
-  for (uint8_t i = 0; i < dial.count; i++) {
-    const auto& w = dial.wedges[i];
-    char buffer[40];
-    std::snprintf(buffer, sizeof(buffer), "%u:%02u-%u:%02u%c ", static_cast<unsigned>(w.from / 3600), static_cast<unsigned>(w.from / 60 % 60),
-                  static_cast<unsigned>(w.to / 3600), static_cast<unsigned>(w.to / 60 % 60), "aco"[static_cast<int>(w.kind)]);
-    text += buffer;
-  }
-  return text;
-}
-
-void DialShowsWhatIsLeft() {
-  auto e = Morning();
-  CHECK(DialText(e, At(5, 59)).empty());
-  // Only the part within the next hour: the dial has no room for more
-  CHECK(DialText(e, At(6, 5)) == "7:00-7:05a ");
-  CHECK(DialText(e, At(6, 50)) == "7:00-7:10a 7:10-7:27a 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
-  CHECK(DialText(e, At(7, 4)) == "7:04-7:10c 7:10-7:27a 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
-  CHECK(DialText(e, At(7, 30)) == "7:10-7:30o 7:30-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
-  // Done early: the next step keeps its time
-  CHECK(e.CompleteCurrentStep(At(7, 4)));
-  CHECK(DialText(e, At(7, 4)) == "7:10-7:27c 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
-  for (int i = 0; i < 5; i++) {
-    CHECK(e.CompleteCurrentStep(At(7, 20)));
-  }
-  CHECK(DialText(e, At(7, 21)).empty());
-}
-
 int main(int, char** argv) {
   vectors = argv[1];
   PlansAreChecked();
   BadPlanKeepsTheOldOne();
-  EventsWithoutTaps();
-  OnTimeEarnsAStar();
-  LateIsDoneWithoutStar();
+  EventsFollowTheClock();
+  RemindersUnlessDone();
+  NotYetAsksAgain();
+  YesToAStepMarksItDone();
+  OutInTimeEarnsAStar();
+  LateKnocksAndKeepsTheOpenSteps();
+  ForgottenRoutineCloses();
+  StepsAreCutAtWakeTime();
+  QuietTimeEndsWithANudge();
+  ATapEndsTheSunrise();
   RestartKeepsProgress();
   NewPlanDuringARoutine();
   ClockChanges();
-  IdleShowsTheNextRoutineOfToday();
-  OnlyTheLastResultsAreKept();
-  DialShowsWhatIsLeft();
+  StreaksCountRoutineDays();
   std::puts("routine tests passed");
 }

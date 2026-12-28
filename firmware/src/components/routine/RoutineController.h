@@ -26,9 +26,16 @@ namespace Pinetime {
       /** Writes what has changed. The external flash must be awake. */
       void Save();
 
-      bool CompleteCurrentStep();
+      // What the child can do, see Routine::Engine
+      bool SkipSunrise();
+      bool CompleteStep(uint8_t index);
+      bool Answer(bool yes);
+
       Routine::View GetView();
       Routine::Dial GetDial();
+      Routine::Options GetOptions();
+      Routine::Rewards GetRewards();
+      void SetStars(uint16_t stars, bool clearStreak);
 
       Routine::PlanError SetPlan(const uint8_t* data, size_t size);
 

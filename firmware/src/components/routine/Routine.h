@@ -11,20 +11,19 @@
 namespace Pinetime {
   namespace Controllers {
     namespace Routine {
-      static constexpr uint8_t formatVersion = 1;
-      static constexpr size_t maxPlanSize = 1024;
+      static constexpr uint8_t formatVersion = 2;
+      static constexpr size_t maxPlanSize = 1536;
       static constexpr uint8_t maxEntries = 28;
       static constexpr uint8_t maxSteps = 12;
+      static constexpr uint8_t maxQuestions = 8;
       static constexpr uint8_t maxStepMinutes = 120;
-      static constexpr uint8_t maxReminders = 5;
+      static constexpr uint8_t maxReminders = 6;
       static constexpr uint8_t maxRecords = 16;
       static constexpr size_t recordSize = 10;
-      static constexpr size_t progressSize = 6;
-      /** After leave time the routine stays on screen this long before it is closed without a star. */
-      static constexpr uint16_t lateMinutes = 20;
-      /** An overdue step nudges at once and then every nudgeMinutes, nudgeCount times in all. */
-      static constexpr uint8_t nudgeMinutes = 2;
-      static constexpr uint8_t nudgeCount = 3;
+      static constexpr size_t progressSize = 8;
+      static constexpr size_t rewardsSize = 10;
+      /** The color of the time from waking up to the first step. */
+      static constexpr uint8_t wakeColor = 0xff;
 
       /** Local time. date = days since 1970-01-01, second = seconds since local midnight. */
       struct Moment {
@@ -37,63 +36,100 @@ namespace Pinetime {
         uint8_t color;
         uint8_t minutes;
         uint8_t reminders;
+        uint8_t askAfter; // minutes until the question whether the step is done, 0 = never
+      };
+
+      /** A question that belongs to no step, or to one but is asked for something else ("Fresh underwear?"). */
+      struct Question {
+        uint8_t icon;
+        uint16_t at; // minutes after midnight
       };
 
       struct Entry {
         uint16_t date;
-        uint16_t start; // minutes after midnight
-        uint8_t kind;
+        uint16_t wake;  // minutes after midnight
+        uint16_t leave; // minutes after midnight
         uint8_t stepCount;
-        uint16_t end; // leave time, minutes after midnight
-        size_t stepsOffset;
+        uint8_t questionCount;
+        size_t offset; // of the first step
+      };
+
+      /** The parents' settings for all routines. */
+      struct Options {
+        bool evenReminders = false; // otherwise closer together toward the end of a step
+        uint8_t sceneMinutes = 0;   // sunrise after waking up
+        uint8_t repeatMinutes = 2;  // after "not yet"
+        uint8_t maxRepeats = 3;
+        uint8_t lateMinutes = 20;
+        uint8_t starGoal = 5;
+        uint8_t treatIcon = 0;
       };
 
       /** Ordered by importance: when several are due at once, the highest one wins. */
-      enum class Event : uint8_t { None, Reminder, StepStart, Start, Overdue, Leave };
+      enum class Event : uint8_t { None, Reminder, Wake, Nudge, Start, StepStart, Ask, Late };
 
       enum class PlanError : uint8_t { None, Size, Magic, Version, Checksum, Entry, Order };
 
+      enum class Phase : uint8_t { Idle, Wake, Run, Ask, Late };
+
       struct View {
-        enum class Phase : uint8_t { Idle, Running };
+        static constexpr uint8_t maxOpen = 3;
         Phase phase = Phase::Idle;
-        uint8_t stepIndex = 0;
-        uint8_t stepCount = 0;
-        uint16_t doneMask = 0;
+        // Wake: 0 to 255, how far the sun has risen
+        uint8_t sunrise = 0;
+        // Run: the step whose time it is, or the first one, faded, before it begins
+        uint8_t step = 0;
         uint8_t icon = 0;
         uint8_t color = 0;
-        uint32_t stepSeconds = 0;
-        int32_t remainingSeconds = 0; // until the current step should be done, negative when overdue
-        int32_t secondsToLeave = 0;   // negative when late
-        // Idle only: the next routine of today
-        std::optional<uint16_t> nextStart;
-        uint8_t nextIcon = 0;
-        // Result of the last routine that ended today
+        bool active = false;
+        // Ask
+        uint8_t askIcon = 0;
+        // Late: the last step is the way out; before it, the last open ones
+        uint16_t lateMinutes = 0;
+        uint8_t doorIcon = 0;
+        uint8_t openCount = 0;
+        std::array<uint8_t, maxOpen> openSteps {};
+        std::array<uint8_t, maxOpen> openIcons {};
+        // The last routine that ended today
         bool finishedToday = false;
         bool starToday = false;
+        bool operator==(const View&) const = default;
       };
 
-      /** A piece of the clock face that belongs to a step. Times are seconds since midnight, at most one hour in all. */
-      struct Wedge {
-        enum class Kind : uint8_t { Ahead, Current, Overdue };
+      /** A step on the clock face. Times are seconds since midnight. */
+      struct Slice {
         uint32_t from;
         uint32_t to;
         uint8_t color;
-        Kind kind;
-        bool operator==(const Wedge&) const = default;
+        uint8_t icon;
+        bool done;
+        bool operator==(const Slice&) const = default;
       };
 
-      /** What is left of the routine, or the next routine if it starts within the hour. */
+      /** The routine on the clock face: at most the last hour before leave time, so that nothing overlaps. */
       struct Dial {
-        std::array<Wedge, maxSteps + 1> wedges {};
+        std::array<Slice, maxSteps + 1> slices {};
         uint8_t count = 0;
+        uint32_t begin = 0;
+        uint32_t now = 0;
+        uint32_t leave = 0;
+        bool operator==(const Dial&) const = default;
+      };
+
+      struct Rewards {
+        uint16_t stars = 0;
+        uint16_t streak = 0;
+        uint16_t bestStreak = 0;
+        uint16_t lastStarDate = 0;
+        uint16_t lastRoutineDate = 0;
       };
 
       struct Record {
         static constexpr uint8_t flagStar = 1;
-        static constexpr uint8_t flagAllDone = 2;
+        static constexpr uint8_t flagFinished = 2;
         static constexpr uint16_t notFinished = 0xffff;
         uint16_t date;
-        uint16_t start;
+        uint16_t wake;
         uint8_t stepCount;
         uint8_t flags;
         uint16_t doneMask;
@@ -102,58 +138,102 @@ namespace Pinetime {
 
       uint32_t Crc32(const uint8_t* data, size_t size);
 
+      /** The rules are those of RoutineEngine and Planner in MorningRoutine, so that watch and tablet agree. */
       class Engine {
       public:
         static PlanError Validate(const uint8_t* data, size_t size);
 
         /** Replaces the plan if it is valid. A routine that is running goes on if the new plan still contains it. */
         PlanError SetPlan(const uint8_t* data, size_t size);
+
         const uint8_t* PlanData() const {
           return plan.data();
         }
+
         size_t PlanSize() const {
           return planSize;
         }
+
         uint32_t PlanId() const;
         uint8_t EntryCount() const;
+        Options GetOptions() const;
 
         /** Call about once a second. */
         Event Tick(Moment now);
-        /** The child tapped. @return false if no routine is running */
-        bool CompleteCurrentStep(Moment now);
+
+        // What the child can do. @return false if there is nothing to do it to
+        bool SkipSunrise(Moment now);
+        /** The last step is going out of the door: it ends the routine. */
+        bool CompleteStep(Moment now, uint8_t index);
+        bool Answer(Moment now, bool yes);
+
         View GetView(Moment now) const;
         Dial GetDial(Moment now) const;
+
+        const Rewards& GetRewards() const {
+          return rewards;
+        }
+
+        void SetStars(uint16_t stars, bool clearStreak);
 
         /** Progress of the running routine, so that a restart doesn't lose it. */
         void SaveProgress(uint8_t* out) const; // progressSize bytes
         void RestoreProgress(const uint8_t* in);
+        void SaveRewards(uint8_t* out) const; // rewardsSize bytes
+        void RestoreRewards(const uint8_t* in);
 
         size_t RecordCount() const {
           return recordCount;
         }
+
         /** Oldest first. @return bytes written (recordSize each) */
         size_t SaveRecords(uint8_t* out) const;
         void RestoreRecords(const uint8_t* in, size_t size);
 
       private:
+        /** Seconds since midnight. Steps lie back to back before leave time and are cut off at wake time. */
+        struct Span {
+          uint32_t from;
+          uint32_t to;
+        };
+
+        static constexpr uint8_t none = 0xff;
+
         Entry ReadEntry(size_t& offset) const;
         Step ReadStep(const Entry& entry, uint8_t index) const;
+        Question ReadQuestion(const Entry& entry, uint8_t index) const;
+        Span StepSpan(const Entry& entry, uint8_t index) const;
+        uint8_t CurrentStep(const Entry& entry, uint32_t second) const; // none before the first step
+        uint32_t SunriseEnd(const Entry& entry) const;
         std::optional<Entry> RunningEntry(Moment now) const;
-        std::optional<Entry> NextEntry(Moment now) const;
-        const Record* FindRecord(uint16_t date, uint16_t start) const;
+        const Record* FindRecord(uint16_t date, uint16_t wake) const;
+        Phase PhaseAt(const Entry& entry, uint32_t second) const;
+        bool BelongsTo(const Entry& entry) const;
+        void Begin(const Entry& entry);
+        void PrepareQuestions(const Entry& entry, uint32_t second);
+        uint32_t AskAt(const Entry& entry, uint8_t item) const; // 0 = never
         void CloseMissed(Moment now);
-        uint8_t FirstOpenStep(const Entry& entry) const;
-        uint16_t DoneMask(const Entry& entry) const;
-        void AddRecord(const Entry& entry, uint16_t mask, uint16_t finishedAt, bool star);
+        void Finish(const Entry& entry, Moment now);
+        void AddRecord(const Record& record);
+        bool IsDone(uint8_t item) const;
 
         std::array<uint8_t, maxPlanSize> plan {};
         size_t planSize = 0;
 
-        // Progress. Belongs to the entry with this date and start.
+        // Progress. Belongs to the entry with this date and wake time.
         uint16_t progressDate = 0;
-        uint16_t progressStart = 0;
-        uint16_t progressMask = 0;
+        uint16_t progressWake = 0;
+        uint16_t doneSteps = 0;
+        uint8_t doneQuestions = 0;
+        bool sunriseSkipped = false;
 
+        // Questions by item: first "is it done?" for each step, then the others from maxSteps on
+        static constexpr uint8_t maxItems = maxSteps + maxQuestions;
+        uint8_t asking = none;
+        std::array<uint8_t, maxItems> askCount {};
+        std::array<uint32_t, maxItems> askAgain {}; // seconds since midnight, 0 = no more
+
+        Rewards rewards;
         std::array<Record, maxRecords> records {};
         size_t recordCount = 0;
 

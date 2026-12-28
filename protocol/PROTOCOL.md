@@ -1,17 +1,25 @@
-# Watch protocol, version 1
+# Watch protocol, version 2
 
 The phone does the planning and sends finished timelines; the watch plays them and works without the phone.
 All numbers are little endian. Dates are days since 1970-01-01, times are minutes after local midnight.
 
-## Plan (phone to watch, at most 1024 bytes)
+## Plan (phone to watch, at most 1536 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | `FP` |
-| 2 | 1 | format version, 1 |
+| 2 | 1 | format version, 2 |
 | 3 | 1 | number of entries, 0 to 28 |
 | 4 | 4 | plan id, chosen by the phone; lets it check which plan the watch has |
-| 8 | … | entries |
+| 8 | 1 | flags: bit 0 = reminders spread evenly instead of closer together towards the end of a step |
+| 9 | 1 | minutes of sunrise after wake time, 0 to 60 |
+| 10 | 1 | minutes until a question is asked again after "not yet", 1 to 60 |
+| 11 | 1 | how often a question is asked at most, 0 to 10 (0 also means once) |
+| 12 | 1 | minutes that the late screen stays after leave time, 1 to 60 |
+| 13 | 1 | stars for a treat, 1 to 30 |
+| 14 | 1 | icon id of the treat |
+| 15 | 1 | reserved, 0 |
+| 16 | … | entries |
 | end | 4 | CRC-32 (IEEE, as in zlib) of everything before it |
 
 An entry is one routine on one day:
@@ -19,12 +27,16 @@ An entry is one routine on one day:
 | Size | Field |
 |---|---|
 | 2 | date |
-| 2 | start |
-| 1 | kind: 0 = morning. Others are reserved; the watch treats them alike |
+| 2 | wake time |
+| 2 | leave time |
 | 1 | number of steps, 1 to 12 |
-| 4 × steps | icon id ([icons.json](icons.json)), color 0 to 7, minutes 1 to 120, reminders 0 to 5 |
+| 1 | number of questions, 0 to 8 |
+| 5 × steps | icon id ([icons.json](icons.json)), color 0 to 7, minutes 1 to 120, reminders 0 to 6, minutes until "is it done?" 0 to 120 (0 = never) |
+| 3 × questions | icon id (1), time (2) between wake and leave time |
 
-Entries are in time order, don't overlap, and end before midnight. The end of the last step is leave time.
+The steps lie back to back and the last one ends at leave time. What would begin before wake time is cut off. The
+last step is the way out of the door: completing it ends the routine.
+Entries are in time order, don't overlap, and end before midnight.
 The watch rejects a plan that breaks any rule and keeps the old one.
 
 Colors, in order: `B79CF0` `F59A4A` `6DB3F2` `8BD16A` `4CC9B0` `F2766B` `F48FB1` `F5C542` (as in MorningRoutine).
@@ -36,9 +48,9 @@ The last 16 routines, oldest first, 10 bytes each:
 | Size | Field |
 |---|---|
 | 2 | date |
-| 2 | start |
+| 2 | wake time |
 | 1 | number of steps |
-| 1 | flags: bit 0 = star (all done by leave time), bit 1 = all done |
+| 1 | flags: bit 0 = star (out of the door by leave time), bit 1 = finished |
 | 2 | done steps, bit 0 = first step |
 | 2 | finished at, `0xFFFF` = not finished |
 
@@ -52,7 +64,7 @@ with the six-digit code shown on the watch.
 | Characteristic | Access | Content |
 |---|---|---|
 | `7a1c0001-…` | write with response | a command, see below |
-| `7a1c0002-…` | read | version (1), number of entries (1), plan id (4), number of results (1) |
+| `7a1c0002-…` | read | version (1), number of entries (1), plan id (4), number of results (1), stars (2), streak (2), best streak (2) |
 | `7a1c0003-…` | read | results |
 
 | Command | Bytes after the command byte |
@@ -60,6 +72,7 @@ with the six-digit code shown on the watch.
 | `01` begin | total size (2). Discards an unfinished transfer |
 | `02` data | offset (2), bytes. Offsets have no gaps |
 | `03` commit | none. The write fails with an error if the plan is not valid |
+| `04` stars | new number of stars (2), 1 = also end the streak (1) |
 
 Errors are ATT application errors: `0x90` + 1 size, 2 magic, 3 version, 4 checksum, 5 entry, 6 order,
 and `0x9F` for a command out of sequence. (`0x80` to `0x8F` would mix with Android's own error numbers.)

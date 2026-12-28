@@ -723,17 +723,21 @@ void DisplayApp::OnParentUnlocked() {
 
 void DisplayApp::VibrateFor(Controllers::Routine::Event event) {
   switch (event) {
+    case Controllers::Routine::Event::Wake:
+      motorController.RunPattern(2, 60, 500);
+      break;
     case Controllers::Routine::Event::Reminder:
+    case Controllers::Routine::Event::Nudge:
       motorController.RunPattern(1, 150, 0);
       break;
     case Controllers::Routine::Event::Start:
     case Controllers::Routine::Event::StepStart:
       motorController.RunPattern(3, 120, 300);
       break;
-    case Controllers::Routine::Event::Overdue:
+    case Controllers::Routine::Event::Ask:
       motorController.RunPattern(2, 220, 450);
       break;
-    case Controllers::Routine::Event::Leave:
+    case Controllers::Routine::Event::Late:
       motorController.RunPattern(4, 250, 450);
       break;
     default:

@@ -40,6 +40,17 @@
     {"id": 60, "key": "ui_star", "emoji": "⭐", "glyph": "star", "ui": true},
     {"id": 61, "key": "ui_check", "emoji": "✅", "glyph": "check-bold", "ui": true},
     {"id": 62, "key": "ui_late", "emoji": "⏰", "glyph": "run-fast", "ui": true},
-    {"id": 63, "key": "ui_lock", "emoji": "🔒", "glyph": "lock", "ui": true}
+    {"id": 63, "key": "ui_lock", "emoji": "🔒", "glyph": "lock", "ui": true},
+    {"id": 64, "key": "ui_star_empty", "emoji": "☆", "glyph": "star-outline", "ui": true},
+    {"id": 65, "key": "ui_not_yet", "emoji": "🕐", "glyph": "clock-outline", "ui": true},
+    {"id": 66, "key": "ui_question", "emoji": "❓", "glyph": "help", "ui": true},
+    {"id": 67, "key": "ui_wake", "emoji": "☀️", "glyph": "white-balance-sunny", "ui": true},
+    {"id": 68, "key": "ui_bye", "emoji": "👋", "glyph": "hand-wave", "ui": true},
+    {"id": 69, "key": "gift", "en": "Present", "de": "Geschenk", "emoji": "🎁", "glyph": "gift", "treat": true},
+    {"id": 70, "key": "icecream", "en": "Ice cream", "de": "Glace", "emoji": "🍦", "glyph": "ice-cream", "treat": true},
+    {"id": 71, "key": "movie", "en": "Movie", "de": "Film", "emoji": "🎬", "glyph": "movie-open", "treat": true},
+    {"id": 72, "key": "game", "en": "Board game", "de": "Spiel", "emoji": "🎲", "glyph": "dice-5", "treat": true},
+    {"id": 73, "key": "pizza", "en": "Pizza", "de": "Pizza", "emoji": "🍕", "glyph": "pizza", "treat": true},
+    {"id": 74, "key": "funfair", "en": "Funfair", "de": "Chilbi", "emoji": "🎡", "glyph": "ferris-wheel", "treat": true}
   ]
 }

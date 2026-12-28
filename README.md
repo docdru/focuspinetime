@@ -1,14 +1,15 @@
 # FocusPineTime
 
 A smartwatch for small children on the open [PineTime](https://pine64.org/devices/pinetime/) hardware: a simple
-clock and a morning routine in pictures, set up from a parent's Android phone.
+clock and a morning routine in pictures that follows [MorningRoutine](https://github.com/docdru/MorningRoutine), set up from a parent's Android phone.
 
 | | |
 |---|---|
-| ![Routine](docs/screens/step.png) | The routine is drawn on the clock, each step at its real minutes. The current step is a wedge that the long hand uses up. A tap finishes it. |
-| ![Overdue](docs/screens/overdue.png) | A step stays until it's tapped. Overdue time grows in orange behind the long hand. |
-| ![Star](docs/screens/star.png) | Everything done by leave time earns a star. |
-| ![Clock](docs/screens/clock.png) | The coming routine shows up to an hour ahead. Otherwise it's just a clock to learn the time on. |
+| ![Routine](docs/screens/step.png) | The steps ahead are a ring around the clock, each at its real minutes. The picture beside the hands is the step to do now. A tap marks it as done. |
+| ![Question](docs/screens/question.png) | The watch asks: is it done? Yes, or "not yet, ask me again". |
+| ![Late](docs/screens/late.png) | After leave time it counts the minutes and shows the steps still open. The door ends the routine. |
+| ![Star](docs/screens/star.png) | Out of the door in time earns a star, and enough stars a treat. |
+| ![Clock](docs/screens/clock.png) | Otherwise it's just a clock to learn the time on. |
 | ![Parent gate](docs/screens/gate.png) | There is nothing else: no other apps, no notifications, no menus. Settings are behind a sum: hold the button for a second. Sleep locks the watch again. |
 
 The phone works out weekdays and holidays and sends finished days for two weeks. After that the watch needs no phone.
@@ -23,7 +24,7 @@ The phone works out weekdays and holidays and sends finished days for two weeks.
 | `companion/` | Android app (13 or newer), English and German | |
 | `protocol/` | What the two say to each other: [description](protocol/PROTOCOL.md), pictures, test data | |
 | `simulator/` | The watch on a PC, with [InfiniSim](https://github.com/InfiniTimeOrg/InfiniSim) | |
-| `docs/preview/` | Clickable previews for the browser: `watch.html` and `phone.html` (built by `build_phone.py`), hand-written copies of the screens and rules | |
+| `docs/preview/` | Clickable previews for the browser: `watch.html` and `phone.html` (built by `build.py`), hand-written copies of the screens and rules | |
 | `tools/` | Firmware build, sample plans, picture font | |
 
 GitHub builds the firmware update file and the app on every push: *Actions*, then *Build*, then *Artifacts*.

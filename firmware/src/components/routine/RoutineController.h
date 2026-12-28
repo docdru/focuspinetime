@@ -28,6 +28,7 @@ namespace Pinetime {
 
       bool CompleteCurrentStep();
       Routine::View GetView();
+      Routine::Dial GetDial();
 
       Routine::PlanError SetPlan(const uint8_t* data, size_t size);
 

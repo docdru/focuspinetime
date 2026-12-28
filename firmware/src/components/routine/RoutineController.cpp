@@ -122,6 +122,12 @@ Routine::View RoutineController::GetView() {
   return engine.GetView(now);
 }
 
+Routine::Dial RoutineController::GetDial() {
+  const auto now = Now();
+  Lock lock(mutex);
+  return engine.GetDial(now);
+}
+
 Routine::PlanError RoutineController::SetPlan(const uint8_t* data, size_t size) {
   Lock lock(mutex);
   const auto error = engine.SetPlan(data, size);

@@ -72,6 +72,22 @@ namespace Pinetime {
         bool starToday = false;
       };
 
+      /** A piece of the clock face that belongs to a step. Times are seconds since midnight, at most one hour in all. */
+      struct Wedge {
+        enum class Kind : uint8_t { Ahead, Current, Overdue };
+        uint32_t from;
+        uint32_t to;
+        uint8_t color;
+        Kind kind;
+        bool operator==(const Wedge&) const = default;
+      };
+
+      /** What is left of the routine, or the next routine if it starts within the hour. */
+      struct Dial {
+        std::array<Wedge, maxSteps + 1> wedges {};
+        uint8_t count = 0;
+      };
+
       struct Record {
         static constexpr uint8_t flagStar = 1;
         static constexpr uint8_t flagAllDone = 2;
@@ -106,6 +122,7 @@ namespace Pinetime {
         /** The child tapped. @return false if no routine is running */
         bool CompleteCurrentStep(Moment now);
         View GetView(Moment now) const;
+        Dial GetDial(Moment now) const;
 
         /** Progress of the running routine, so that a restart doesn't lose it. */
         void SaveProgress(uint8_t* out) const; // progressSize bytes
@@ -122,6 +139,7 @@ namespace Pinetime {
         Entry ReadEntry(size_t& offset) const;
         Step ReadStep(const Entry& entry, uint8_t index) const;
         std::optional<Entry> RunningEntry(Moment now) const;
+        std::optional<Entry> NextEntry(Moment now) const;
         const Record* FindRecord(uint16_t date, uint16_t start) const;
         void CloseMissed(Moment now);
         uint8_t FirstOpenStep(const Entry& entry) const;

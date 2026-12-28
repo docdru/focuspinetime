@@ -218,6 +218,37 @@ namespace {
   }
 }
 
+// "7:04-7:10c" = current step from 7:04 to 7:10; a = ahead, o = overdue
+std::string DialText(const Engine& e, Moment now) {
+  std::string text;
+  const auto dial = e.GetDial(now);
+  for (uint8_t i = 0; i < dial.count; i++) {
+    const auto& w = dial.wedges[i];
+    char buffer[40];
+    std::snprintf(buffer, sizeof(buffer), "%u:%02u-%u:%02u%c ", static_cast<unsigned>(w.from / 3600), static_cast<unsigned>(w.from / 60 % 60),
+                  static_cast<unsigned>(w.to / 3600), static_cast<unsigned>(w.to / 60 % 60), "aco"[static_cast<int>(w.kind)]);
+    text += buffer;
+  }
+  return text;
+}
+
+void DialShowsWhatIsLeft() {
+  auto e = Morning();
+  CHECK(DialText(e, At(5, 59)).empty());
+  // Only the part within the next hour: the dial has no room for more
+  CHECK(DialText(e, At(6, 5)) == "7:00-7:05a ");
+  CHECK(DialText(e, At(6, 50)) == "7:00-7:10a 7:10-7:27a 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
+  CHECK(DialText(e, At(7, 4)) == "7:04-7:10c 7:10-7:27a 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
+  CHECK(DialText(e, At(7, 30)) == "7:10-7:30o 7:30-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
+  // Done early: the next step keeps its time
+  CHECK(e.CompleteCurrentStep(At(7, 4)));
+  CHECK(DialText(e, At(7, 4)) == "7:10-7:27c 7:27-7:33a 7:33-7:38a 7:38-7:43a 7:43-7:45a ");
+  for (int i = 0; i < 5; i++) {
+    CHECK(e.CompleteCurrentStep(At(7, 20)));
+  }
+  CHECK(DialText(e, At(7, 21)).empty());
+}
+
 int main(int, char** argv) {
   vectors = argv[1];
   PlansAreChecked();
@@ -230,5 +261,6 @@ int main(int, char** argv) {
   ClockChanges();
   IdleShowsTheNextRoutineOfToday();
   OnlyTheLastResultsAreKept();
+  DialShowsWhatIsLeft();
   std::puts("routine tests passed");
 }

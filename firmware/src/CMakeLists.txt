@@ -396,7 +396,6 @@ list(APPEND SOURCE_FILES
         displayapp/screens/PassKey.cpp
         displayapp/screens/Error.cpp
         displayapp/screens/Alarm.cpp
-        displayapp/screens/Routine.cpp
         displayapp/screens/ParentGate.cpp
         displayapp/screens/WatchFaceKids.cpp
         displayapp/screens/Styles.cpp

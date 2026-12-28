@@ -30,7 +30,6 @@
 #include "displayapp/screens/Weather.h"
 #include "displayapp/screens/PassKey.h"
 #include "displayapp/screens/ParentGate.h"
-#include "displayapp/screens/Routine.h"
 #include "components/routine/RoutineController.h"
 #include "displayapp/screens/Error.h"
 #include "displayapp/screens/Calculator.h"
@@ -79,7 +78,6 @@ namespace {
 
   bool StaysOpenWhenLocked(Apps app) {
     switch (app) {
-      case Apps::Routine:
       case Apps::PassKey:
       case Apps::FirmwareUpdate:
       case Apps::Error:
@@ -404,12 +402,10 @@ void DisplayApp::Refresh() {
         if (currentApp == Apps::FirmwareUpdate || currentApp == Apps::PassKey) {
           break;
         }
-        if (currentApp != Apps::Routine) {
-          LoadScreen(Apps::Routine, DisplayApp::FullRefreshDirections::Up);
+        if (currentApp != Apps::Clock) {
+          LoadScreen(Apps::Clock, DisplayApp::FullRefreshDirections::Down);
           returnAppStack.Reset();
           appStackDirections.Reset();
-          returnAppStack.Push(Apps::Clock);
-          appStackDirections.Push(FullRefreshDirections::Up);
         }
         VibrateFor(event);
         break;
@@ -441,12 +437,8 @@ void DisplayApp::Refresh() {
           }
         };
         if (!currentScreen->OnTouchEvent(gesture)) {
-          if (currentApp == Apps::Clock) {
-            // Swipes lead nowhere: there are no other apps, and settings are behind the parent gate
-            if (gesture == TouchEvents::DoubleTap) {
-              PushMessageToSystemTask(System::Messages::GoToSleep);
-            }
-          } else if (gesture == LoadDirToReturnSwipe(appStackDirections.Top())) {
+          // Swipes on the clock lead nowhere: there are no other apps, and settings are behind the parent gate
+          if (currentApp != Apps::Clock && gesture == LoadDirToReturnSwipe(appStackDirections.Top())) {
             LoadPreviousScreen();
           }
         } else {
@@ -543,9 +535,6 @@ void DisplayApp::LoadScreen(Apps app, DisplayApp::FullRefreshDirections directio
       }
       settingsController.SetAppMenu(0);
     } break;
-    case Apps::Routine:
-      currentScreen = std::make_unique<Screens::Routine>(*controllers.routineController, motorController);
-      break;
     case Apps::ParentGate:
       currentScreen = std::make_unique<Screens::ParentGate>(*this, xTaskGetTickCount());
       break;

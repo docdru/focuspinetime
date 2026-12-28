@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Kids watch preview</title>
-<meta name="claude:search" content="A clickable preview of a children's smartwatch. Tap the watch to finish the steps of a morning routine, move or speed up the time, and hold the side button to reach the parent lock. Shows an analog clock, picture steps with a shrinking ring, a late screen and a star.">
+<meta name="claude:search" content="A clickable preview of a children's smartwatch. Tap the watch to finish the steps of a morning routine, move or speed up the time, and hold the side button to reach the parent lock. Shows an analog clock with the steps drawn on it as colored wedges, a late state and a star.">
 <meta name="viewport" content="width=device-width">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -58,33 +58,37 @@ const icon=(n,x,y,size,fill)=>`<text x="${x}" y="${y}" font-family="kids" font-s
 const at=(r,a)=>[120+r*Math.sin(a*Math.PI/180),120-r*Math.cos(a*Math.PI/180)];
 const say=t=>{$('say').textContent=t};
 function buzz(t){say(t);$('case').classList.remove('buzz');void $('case').offsetWidth;$('case').classList.add('buzz');clearTimeout(buzzing);buzzing=setTimeout(()=>$('case').classList.remove('buzz'),600)}
-function ring(part,color){const r=112,c=2*Math.PI*r;return`<circle cx="120" cy="120" r="${r}" fill="none" stroke="#282828" stroke-width="16"/><circle cx="120" cy="120" r="${r}" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${c*part} ${c}" transform="rotate(${360*(1-part)-90} 120 120)"/>`}
-function clock(){let o='';const m=now/60|0;
- for(let i=0;i<60;i++){const big=i%5==0,[a,b]=at(119,i*6),[c,d]=at(big?109:114,i*6);o+=`<path d="M${a} ${b}L${c} ${d}" stroke="${big?'#fff':'#808080'}" stroke-width="${big?4:2}"/>`}
- for(let h=1;h<=12;h++){const[x,y]=at(88,h*30);o+=`<text x="${x}" y="${y}" fill="#fff" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" font-size="27" text-anchor="middle" dominant-baseline="central">${h}</text>`}
- const ha=m/2%360,ma=m%60*6,gap=(a,b)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)};let ic=0,col=yellow;
+const big=p=>`<circle cx="120" cy="120" r="112" fill="none" stroke="${p.color}" stroke-width="16"/>`+icon(p.icon,120,120,92,p.color);
+// What is left of the routine, as in Engine::GetDial: [from, to, color, full wedge or ring]
+function dial(){const run=running(),o=[];if(!run&&(now>=start||finished))return o;const open=run?done.indexOf(false):0;let end=now+3600;
+ const add=(a,b,c,full)=>{if(a<b)o.push([a,b,c,full])};
+ steps.forEach((s,i)=>{if(i==open&&run&&s.to<now){add(Math.max(s.to,now-3600),now,orange,true);end=s.to+3600}else if(i>=open)add(Math.max(s.from,now),Math.min(s.to,end),s.color,run&&i==open)});return o}
+function sector([a,b,color,full]){const A=a/10%360,L=Math.min((b-a)/10,359.9),[x1,y1]=at(119,A),[x2,y2]=at(119,A+L),f=L>180?1:0;
+ if(full)return`<path d="M120 120L${x1} ${y1}A119 119 0 ${f} 1 ${x2} ${y2}Z" fill="${color}"/>`;
+ const[x3,y3]=at(101,A+L),[x4,y4]=at(101,A);return`<path d="M${x1} ${y1}A119 119 0 ${f} 1 ${x2} ${y2}L${x3} ${y3}A101 101 0 ${f} 0 ${x4} ${y4}Z" fill="${color}"/>`}
+function clock(){const d=dial(),covers=([a,b],g)=>((g-a/10)%360+360)%360<=(b-a)/10;let o=d.map(sector).join('');
+ d.slice(1).forEach(([a])=>{const[x,y]=at(101,a/10),[u,v]=at(119,a/10);o+=`<path d="M${x} ${y}L${u} ${v}" stroke="#000" stroke-width="3"/>`});
+ for(let i=0;i<60;i++){const five=i%5==0,[a,b]=at(119,i*6),[u,v]=at(five?109:114,i*6);o+=`<path d="M${a} ${b}L${u} ${v}" stroke="${d.some(w=>covers(w,i*6))?'#000':five?'#fff':'#808080'}" stroke-width="${five?4:2}"/>`}
+ for(let h=1;h<=12;h++){const[x,y]=at(84,h*30);o+=`<text x="${x}" y="${y}" fill="${d.some(w=>w[3]&&covers(w,h*30-9)&&covers(w,h*30+9))?'#000':'#fff'}" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" font-size="27" text-anchor="middle" dominant-baseline="central">${h}</text>`}
+ const ha=now/120%360,ma=now/10%360,gap=(a,b)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)};let ic=0,col=yellow;
  if(running()){const i=done.indexOf(false);ic=steps[i].icon;col=now<steps[i].to?steps[i].color:orange}
- else if(now<start&&start-now<=3600){ic=steps[0].icon;const[x,y]=at(111,start/60%60*6);o+=`<circle cx="${x}" cy="${y}" r="9" fill="${yellow}"/>`}
+ else if(now<start&&start-now<=3600){ic=steps[0].icon}
  else if(star)ic=60;
- if(ic){const best=[180,0,270,90].reduce((a,b)=>Math.min(gap(b,ha),gap(b,ma))>Math.min(gap(a,ha),gap(a,ma))?b:a),[x,y]=at(44,best);o+=icon(ic,x,y,48,col)}
- const[hx,hy]=at(50,ha),[mx,my]=at(92,ma);
- return o+`<g stroke-linecap="round"><path d="M120 120L${hx} ${hy}" stroke="#6db3f2" stroke-width="12"/><path d="M120 120L${mx} ${my}" stroke="#fff" stroke-width="8"/></g><circle cx="120" cy="120" r="9" fill="#fff"/>`}
-function routine(){const i=done.indexOf(false),s=steps[i],rem=s.to-now,over=rem<=0,col=over?orange:s.color;
- let o=ring(over?1:Math.min(1,Math.max(.003,rem/(s.min*60))),col)+icon(s.icon,120,96,92,col)+`<text x="120" y="168" fill="${over?orange:'#fff'}" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="40" text-anchor="middle" dominant-baseline="central">${over?'+'+(-rem/60|0):Math.ceil(rem/60)}</text>`;
- steps.forEach((_,k)=>o+=`<circle cx="${120+(k-2.5)*11}" cy="200" r="4" fill="${done[k]?green:k==i?'#fff':'#505050'}"/>`);return o}
+ if(ic){const best=[180,0,270,90].reduce((a,b)=>Math.min(gap(b,ha),gap(b,ma))>Math.min(gap(a,ha),gap(a,ma))?b:a),[x,y]=at(44,best);o+=`<circle cx="${x}" cy="${y}" r="29"/>`+icon(ic,x,y,48,col)}
+ const[hx,hy]=at(48,ha),[mx,my]=at(100,ma);
+ return o+`<g stroke-linecap="round"><path d="M120 120L${hx} ${hy}" stroke="#000" stroke-width="18"/><path d="M120 120L${hx} ${hy}" stroke="#6db3f2" stroke-width="12"/><path d="M120 120L${mx} ${my}" stroke="#000" stroke-width="13"/><path d="M120 120L${mx} ${my}" stroke="#fff" stroke-width="7"/></g><circle cx="120" cy="120" r="9" fill="#fff"/>`}
 const keys=['1','2','3','4','5','6','7','8','9','<','0'];
 function gate(){let o=`<text x="120" y="22" fill="#fff" font-size="20" font-family="ui-monospace,Menlo,monospace" text-anchor="middle" dominant-baseline="central">${sum[0]} x ${sum[1]} = ${typed||'?'}</text>`;
  keys.forEach((k,i)=>{const x=10+i%3*77,y=54+(i/3|0)*47;o+=`<g data-k="${i}"><rect x="${x}" y="${y}" width="66" height="37" rx="8" fill="#5a6a7d"/><text x="${x+33}" y="${y+19}" fill="#fff" font-size="20" font-family="ui-monospace,Menlo,monospace" text-anchor="middle" dominant-baseline="central">${k=='<'?'&lt;':k}</text></g>`});return o}
 const settings=()=>['Display','Wake Up','Date &amp; Time','Battery'].map((t,i)=>`<rect y="${i*61}" width="232" height="56" rx="16" fill="#383838"/><text x="24" y="${i*61+29}" fill="#fff" font-size="20" font-family="ui-monospace,Menlo,monospace" dominant-baseline="central">${t}</text>`).join('');
 function draw(){let o;
  if(screen=='gate')o=gate();else if(screen=='settings')o=settings();
- else if(praise)o=ring(1,praise.color)+icon(praise.icon,120,120,92,praise.color);
- else o=running()&&screen!='clock'?routine():clock();
+ else o=praise?big(praise):clock();
  $('screen').innerHTML=o;$('now').textContent=hm(now);$('time').value=now;$('time').setAttribute('aria-valuetext',hm(now));$('play').textContent=playing?'Pause':'Let time run';
  const cur=running()?done.indexOf(false):-1;
  $('steps').innerHTML=steps.map((s,i)=>`<li class="${done[i]?'done':i==cur?'cur':''}"><i style="color:${s.color}">${glyph(s.icon)}</i><span>${s.name}, ${s.min} min</span><b>${hm(s.from)}</b></li>`).join('')}
 function events(a,b){if(b<=a||finished)return;const due=t=>a<t&&t<=b;
- if(due(start)){screen='auto';return buzz('The routine starts. The watch vibrates and wakes up.')}
+ if(due(start)){screen='auto';setTimeout(intro);return buzz('The routine starts. The watch vibrates and wakes up.')}
  if(!running())return;const s=steps[done.indexOf(false)];
  for(let k=0;k<3;k++)if(due(leave+k*120))return buzz('Time to leave. A long vibration.');
  for(let k=0;k<3;k++)if(s.to+k*120<leave&&due(s.to+k*120))return buzz('Time is up, but the step stays until it is tapped.');
@@ -95,30 +99,30 @@ function go(t){const was=now;now=Math.max(23400,Math.min(30600,t));
  events(was,now);if(now>=closeAt&&!finished){finished=true;say('Twenty minutes after leave time the routine closes, without a star.')}
  if(now>=30600)playing=false;draw()}
 function reset(t){now=t;done=steps.map(()=>false);star=finished=false;praise=null;screen='auto';draw()}
-function show(p,ms){praise=p;draw();setTimeout(()=>{if(praise==p){praise=null;draw()}},ms)}
+function show(p,ms){praise=p;draw();setTimeout(()=>{if(praise==p){praise=null;p.then&&running()?intro():draw()}},ms)}
+const intro=()=>{const s=steps[done.indexOf(false)];show({icon:s.icon,color:now>s.to?orange:s.color,intro:true},1800)};
 function tap(key){
+ if(praise&&praise.intro){praise=null;return draw()}
  if(screen=='gate'){if(key==null)return;const k=keys[key];typed=k=='<'?'':typed+k;
   if(typed.length==2){const ok=+typed==sum[0]*sum[1];screen=ok?'settings':'auto';say(ok?'Settings for parents. Press the side button to leave.':'Wrong answer, back to the clock.');typed=''}return draw()}
  if(screen=='settings'||praise)return;
- if(!running())return say(now<start?'Nothing to do yet. The yellow dot shows where the long hand will be at the start.':'Nothing to tap: it is just a clock.');
- if(screen=='clock'){screen='auto';return draw()}
+ if(!running())return say(now<start?'Nothing to do yet. The ring shows when each step comes: the routine starts when the long hand gets there.':'Nothing to tap: it is just a clock.');
  done[done.indexOf(false)]=true;
- if(done.includes(false)){say('Done. The next step may start early.');return show({icon:61,color:green},1200)}
+ if(done.includes(false)){say('Done. The next step may start early.');return show({icon:61,color:green,then:true},1200)}
  finished=true;star=now<=leave;say(star?'Everything done before leave time: a star.':'All done, but after leave time: no star.');show(star?{icon:60,color:yellow}:{icon:61,color:green},4000)}
-function press(){praise=null;if(screen=='gate'||screen=='settings')screen='auto';else if(running())screen=screen=='clock'?'auto':'clock';else say('On the real watch, a short press switches the screen off.');draw()}
+function press(){praise=null;if(screen=='gate'||screen=='settings')screen='auto';else say('On the real watch, a short press switches the screen off.');draw()}
 $('screen').onclick=e=>tap(e.target.closest('[data-k]')?.dataset.k);
 $('screen').onkeydown=e=>{if(screen=='gate'){const i=keys.indexOf(e.key=='Backspace'?'<':e.key);if(i>=0)tap(i)}else if(e.key=='Enter'||e.key==' '){e.preventDefault();tap()}};
 let hold,held;const down=()=>{held=false;clearTimeout(hold);hold=setTimeout(()=>{held=true;
-  if(running()&&screen=='auto'){screen='clock';say('Back to the clock. Hold again for the parent lock.')}
-  else if(screen=='gate'||screen=='settings')screen='auto';
+  if(screen=='gate'||screen=='settings')screen='auto';
   else{screen='gate';typed='';sum=[6+Math.random()*4|0,3+Math.random()*7|0];say('The parent lock.')}draw()},800)},up=()=>{if(hold==null)return;clearTimeout(hold);hold=null;if(!held)press()};
 $('side').onpointerdown=down;$('side').onpointerup=up;$('side').onpointercancel=()=>{clearTimeout(hold);hold=null};
 $('side').onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&!e.repeat)down()};$('side').onkeyup=e=>{if(e.key=='Enter'||e.key==' ')up()};$('side').oncontextmenu=e=>e.preventDefault();
 $('time').oninput=e=>go(+e.target.value);
 $('play').onclick=()=>{if(now>=30600)reset(start-300);playing=!playing;draw()};
 $('again').onclick=()=>{playing=false;reset(start-300);say('')};
-$('late').onclick=()=>{playing=false;reset(start+780);buzz('Three minutes over. The step turns orange and counts up.')};
+$('late').onclick=()=>{playing=false;reset(start+780);buzz('Three minutes over. The time since then grows in orange.')};
 setInterval(()=>{if(playing&&!praise&&screen!='gate'&&screen!='settings')go(now+15)},250);
-reset(start+240);say('Getting dressed: 6 minutes left. Tap the picture when it is done.');
+reset(start+240);say('Time to get dressed until the long hand has used up the wedge. Tap when it is done.');
 document.fonts.load('24px kids').then(draw);
 }</script></body></html>

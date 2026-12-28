@@ -272,6 +272,48 @@ bool Engine::CompleteCurrentStep(Moment now) {
   return true;
 }
 
+std::optional<Entry> Engine::NextEntry(Moment now) const {
+  size_t offset = headerSize;
+  for (uint8_t i = 0; i < EntryCount(); i++) {
+    const Entry entry = ReadEntry(offset);
+    if (entry.date == now.date && entry.start > now.second / 60) {
+      return entry;
+    }
+  }
+  return std::nullopt;
+}
+
+Dial Engine::GetDial(Moment now) const {
+  constexpr uint32_t hour = 60 * 60;
+  Dial dial;
+  const auto running = RunningEntry(now);
+  const auto entry = running ? running : NextEntry(now);
+  if (!entry) {
+    return dial;
+  }
+  const auto add = [&dial](uint32_t from, uint32_t to, uint8_t color, Wedge::Kind kind) {
+    if (from < to) {
+      dial.wedges[dial.count++] = {from, to, color, kind};
+    }
+  };
+  const uint8_t open = running ? FirstOpenStep(*entry) : 0;
+  uint32_t start = entry->start * 60;
+  uint32_t end = now.second + hour; // beyond this the dial would show two different hours in one place
+  for (uint8_t i = 0; i < entry->stepCount; i++) {
+    const Step step = ReadStep(*entry, i);
+    const uint32_t stepEnd = start + step.minutes * 60;
+    if (i == open && running && stepEnd < now.second) {
+      const uint32_t since = std::max(stepEnd, now.second > hour ? now.second - hour : 0);
+      add(since, now.second, step.color, Wedge::Kind::Overdue);
+      end = since + hour;
+    } else if (i >= open) {
+      add(std::max(start, now.second), std::min(stepEnd, end), step.color, running && i == open ? Wedge::Kind::Current : Wedge::Kind::Ahead);
+    }
+    start = stepEnd;
+  }
+  return dial;
+}
+
 View Engine::GetView(Moment now) const {
   View view;
   for (size_t i = 0; i < recordCount; i++) {
@@ -282,15 +324,9 @@ View Engine::GetView(Moment now) const {
   }
   const auto entry = RunningEntry(now);
   if (!entry) {
-    const uint16_t minute = now.second / 60;
-    size_t offset = headerSize;
-    for (uint8_t i = 0; i < EntryCount(); i++) {
-      const Entry next = ReadEntry(offset);
-      if (next.date == now.date && next.start > minute) {
-        view.nextStart = next.start;
-        view.nextIcon = ReadStep(next, 0).icon;
-        break;
-      }
+    if (const auto next = NextEntry(now)) {
+      view.nextStart = next->start;
+      view.nextIcon = ReadStep(*next, 0).icon;
     }
     return view;
   }

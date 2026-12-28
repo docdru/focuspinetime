@@ -45,7 +45,6 @@ namespace Pinetime {
       SettingShakeThreshold,
       SettingBluetooth,
       SettingOTA,
-      Routine,
       ParentGate,
       Error
     };

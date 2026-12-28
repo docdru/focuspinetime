@@ -14,6 +14,9 @@ clock and a morning routine in pictures that follows [MorningRoutine](https://gi
 
 The phone works out weekdays and holidays and sends finished days for two weeks. After that the watch needs no phone.
 
+**Next:** the settings move from the phone app to a small self-hosted server with an admin page (preview: `docs/preview/admin.html`).
+The phone app will only carry the plan from the server to the watch. Until then it doesn't match plan format version 2.
+
 **State:** runs in the simulator and builds for the watch. Not yet tried on a real watch or over real Bluetooth.
 
 ## What is where
@@ -24,7 +27,7 @@ The phone works out weekdays and holidays and sends finished days for two weeks.
 | `companion/` | Android app (13 or newer), English and German | |
 | `protocol/` | What the two say to each other: [description](protocol/PROTOCOL.md), pictures, test data | |
 | `simulator/` | The watch on a PC, with [InfiniSim](https://github.com/InfiniTimeOrg/InfiniSim) | |
-| `docs/preview/` | Clickable previews for the browser: `watch.html` and `phone.html` (built by `build.py`), hand-written copies of the screens and rules | |
+| `docs/preview/` | Clickable previews for the browser: `watch.html` and `admin.html` (built by `build.py`), hand-written copies of the screens and rules | |
 | `tools/` | Firmware build, sample plans, picture font | |
 
 GitHub builds the firmware update file and the app on every push: *Actions*, then *Build*, then *Artifacts*.

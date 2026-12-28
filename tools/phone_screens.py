@@ -18,17 +18,20 @@ def adb(*args: str) -> bytes:
 
 
 def find(text: str, timeout: float = 30) -> tuple[int, int]:
-    """Waits until something on the screen has this text or description. Returns its middle."""
+    """Waits until something on the screen has this text, description or id. Returns its middle."""
     end = time.time() + timeout
+    seen: list[str] = []
     while time.time() < end:
         dump = adb("exec-out", "uiautomator", "dump", "/dev/tty").decode(errors="replace")
         match = re.search(r"<hierarchy.*</hierarchy>", dump, re.S)
-        for node in ET.fromstring(match[0]).iter("node") if match else ():
-            if text in (node.get("text"), node.get("content-desc")):
+        nodes = list(ET.fromstring(match[0]).iter("node")) if match else []
+        seen = [node.get("text") or "" for node in nodes if node.get("text")]
+        for node in nodes:
+            if text in (node.get("text"), node.get("content-desc"), node.get("resource-id")):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(1)
-    raise SystemExit(f"'{text}' is not on the screen")
+    raise SystemExit(f"'{text}' is not on the screen, but {seen}")
 
 
 def tap(text: str) -> None:
@@ -60,7 +63,7 @@ def main() -> None:
         shot("address")
         # Without the permission it says what to do
         tap("Connect watch")
-        deny = find("Don\u2019t allow")
+        deny = find("com.android.permissioncontroller:id/permission_deny_button")
         shot("permission")
         adb("shell", "input", "tap", str(deny[0]), str(deny[1]))
     finally:

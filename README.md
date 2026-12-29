@@ -28,6 +28,10 @@ The watch has no Wi-Fi. The bridge app connects it with the
 From then on it works by itself. While the watch is near, a change on the admin page is on the watch within seconds, and
 finished mornings and stars go back. Otherwise both happen the next time the watch comes near.
 
+The app also brings the watch's own software along and offers to install it when the watch has an older one. The watch
+only takes it from a phone that was paired with the code on its display, checks it before it starts it, and goes back
+to the old one if the new one can't talk to the phone.
+
 **State:** runs in the simulator and builds for the watch. Not yet tried on a real watch or over real Bluetooth.
 
 ## What is where
@@ -39,9 +43,11 @@ finished mornings and stars go back. Otherwise both happen the next time the wat
 | `protocol/` | What the watch understands: [description](protocol/PROTOCOL.md), pictures, test data | |
 | `simulator/` | The watch on a PC, with [InfiniSim](https://github.com/InfiniTimeOrg/InfiniSim) | |
 | `docs/preview/` | Clickable previews for the browser: `watch.html` and `admin.html` (built by `build.py`), hand-written copies of the screens and rules | |
-| `tools/` | Firmware build, sample plans, picture font | |
+| `tools/` | Firmware build, signing key, sample plans, picture font | |
 
-GitHub builds the firmware update file and the app on every push: *Actions*, then *Build*, then *Artifacts*.
+GitHub builds the firmware update file and the app on every push: *Actions*, then *Build*, then *Artifacts*. From
+`main` they are also published as the release *latest*, once the repository has a signing key
+(`tools/make_signing_key.sh`). Without that key every build has to be installed anew.
 
 ## Build and try
 

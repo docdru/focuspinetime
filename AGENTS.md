@@ -11,6 +11,9 @@
 - **The protocol is shared by devices that update separately.** Never renumber icon ids or colors. A change to the
   format needs a new version number, `protocol/PROTOCOL.md`, and new test data in `protocol/vectors/`.
   The server in docdru/MorningRoutine has a copy of the icons and test data (`server/`), which needs the same change.
+- **The watch's software can always be replaced.** The update service (`DfuService`) only needs a paired phone. A new
+  firmware confirms itself at the first contact with one (`RoutineService::OnAccess`); without that the watch goes back
+  to the old one at the next restart. Don't break either.
 - `firmware/` follows InfiniTime (git subtree). Keep changes to its files small, and put new things in new files, so
   that a newer InfiniTime can be merged.
 

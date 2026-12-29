@@ -55,7 +55,7 @@ class WatchPairing(private val context: Context) {
         var gatt: Gatt? = null
         try {
             gatt = Gatt.connect(context, device, patient = false, timeoutMs = 30_000)
-            gatt.discover()
+            gatt.discover(fresh = true)
             if (!gatt.has(Protocol.SERVICE)) throw FailedException(Failure.WRONG_FIRMWARE)
             if (device.bondState != BluetoothDevice.BOND_BONDED) {
                 onStep(Step.CODE)

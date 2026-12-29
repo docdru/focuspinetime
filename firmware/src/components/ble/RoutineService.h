@@ -7,6 +7,7 @@
 #include <host/ble_uuid.h>
 #undef max
 #undef min
+#include "components/firmwarevalidator/FirmwareValidator.h"
 #include "components/routine/Routine.h"
 
 namespace Pinetime {
@@ -34,6 +35,7 @@ namespace Pinetime {
 
       RoutineController& routineController;
       const Battery& batteryController;
+      FirmwareValidator firmwareValidator;
       uint16_t commandHandle = 0;
       uint16_t statusHandle = 0;
       uint16_t resultsHandle = 0;

@@ -6,6 +6,7 @@ __pycache__/
 /companion/.gradle/
 /companion/.kotlin/
 /companion/local.properties
+/companion/app/src/main/assets/firmware/
 .idea/
 *.jks
 *.keystore

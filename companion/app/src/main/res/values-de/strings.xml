@@ -38,6 +38,13 @@
     <string name="error_wrong_firmware">Diese Uhr hat die FocusPineTime-Software nicht oder eine andere Version davon.</string>
     <string name="error_watch_failed">Die Übertragung auf die Uhr ist fehlgeschlagen. Die App versucht es weiter.</string>
     <string name="error_rejected">Die Uhr hat den Plan abgelehnt (Fehler %d).</string>
+    <string name="software">Neue Software für die Uhr</string>
+    <string name="software_help">Die Uhr neben das Handy legen und dort liegen lassen. Es dauert etwa zehn Minuten, dann startet die Uhr neu. Bis dahin funktioniert sie wie bisher.</string>
+    <string name="software_install">Installieren</string>
+    <string name="software_installing">Wird installiert… %d %%</string>
+    <string name="software_battery">Der Akku der Uhr ist zu leer. Uhr laden und noch einmal versuchen.</string>
+    <string name="software_routine">Auf der Uhr läuft gerade eine Routine. Danach noch einmal versuchen.</string>
+    <string name="software_failed">Die Software wurde nicht installiert. Die Uhr behält die alte. Uhr neben das Handy halten und noch einmal versuchen.</string>
     <string name="battery">Noch ein Schritt</string>
     <string name="battery_help">Erlaube der App, im Hintergrund weiterzulaufen. Sonst kommen Änderungen nur auf die Uhr, solange die App offen ist.</string>
     <string name="battery_allow">Erlauben</string>

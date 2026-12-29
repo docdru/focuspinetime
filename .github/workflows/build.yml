@@ -19,6 +19,9 @@ jobs:
       IMAGE: infinitime/infinitime-build@sha256:7b26d5fd30270118686bce6c3e14cdd42a42ca171fcdf62e60bfa80316c076e7
     steps:
       - uses: actions/checkout@v7
+        with: # the firmware's version is the time of its last commit
+          fetch-depth: 0
+          filter: blob:none
       - name: Test the routine engine
         run: tests/firmware/run.sh
       - name: Test data is up to date
@@ -30,7 +33,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: watch-firmware
-          path: out/pinetime-mcuboot-app-dfu-*.zip
+          path: |
+            out/pinetime-mcuboot-app-dfu-*.zip
+            out/version
           if-no-files-found: error
 
   simulator:
@@ -52,7 +57,10 @@ jobs:
           cmake --build out --target infinisim littlefs-do
 
   phone:
+    needs: firmware
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -60,13 +68,40 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: watch-firmware
+          path: watch-firmware
+      - name: Put the watch's firmware into the app
+        run: |
+          assets=companion/app/src/main/assets/firmware
+          mkdir -p "$assets"
+          cp watch-firmware/version "$assets/"
+          cp watch-firmware/*.zip "$assets/firmware.zip"
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.FPT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "FPT_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No signing key: this APK can't be installed over another build. See tools/make_signing_key.sh."
+          fi
       - name: Tests, lint and APK
         working-directory: companion
-        run: ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleDebug
+        env:
+          FPT_KEYSTORE_PASSWORD: ${{ secrets.FPT_KEYSTORE_PASSWORD }}
+          TEST_FIRMWARE: ${{ github.workspace }}/companion/app/src/main/assets/firmware/firmware.zip
+        run: |
+          ./gradlew --no-daemon :core:test :app:lintRelease :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "../KidsWatch-$GITHUB_RUN_NUMBER.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: phone-app
-          path: companion/app/build/outputs/apk/debug/app-debug.apk
+          path: KidsWatch-*.apk
           if-no-files-found: error
 
   # Starts the app on an emulated phone and taps through it. Bluetooth needs a real phone and watch.
@@ -100,7 +135,7 @@ jobs:
       - name: Tap through the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          python3 tools/phone_screens.py app-debug.apk screens
+          python3 tools/phone_screens.py KidsWatch-*.apk screens
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -108,3 +143,26 @@ jobs:
           path: |
             screens
             emulator.log
+
+  # Only signed builds, so that each one installs over the one before
+  release:
+    needs: [firmware, simulator, phone, phone-screens]
+    if: github.ref == 'refs/heads/main' && needs.phone.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{phone-app,watch-firmware}"
+          merge-multiple: true
+          path: out
+      - name: Publish the release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/*.apk out/*.zip --target "$GITHUB_SHA" --prerelease \
+            --title "Latest build #$GITHUB_RUN_NUMBER" \
+            --notes "The APK is the app for the phone and brings the watch's software along. The zip file is that software alone, for the first installation on a watch."

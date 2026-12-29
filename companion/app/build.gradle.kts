@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// The release key comes from environment variables (GitHub Actions secrets, see tools/make_signing_key.sh)
+val releaseStore: String? = System.getenv("FPT_KEYSTORE_FILE")
+
 android {
     namespace = "app.focuspinetime"
     compileSdk {
@@ -17,6 +20,22 @@ android {
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.$versionCode"
+    }
+    signingConfigs {
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("FPT_KEYSTORE_PASSWORD")
+                keyAlias = "focuspinetime"
+                keyPassword = System.getenv("FPT_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

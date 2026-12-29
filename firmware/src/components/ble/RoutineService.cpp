@@ -64,6 +64,10 @@ void RoutineService::Init() {
 }
 
 int RoutineService::OnAccess(uint16_t attributeHandle, ble_gatt_access_ctxt* context) {
+  // A new firmware goes back to the old one at the next restart unless it is confirmed. It has started and talks to a paired
+  // phone, which could install another one. InfiniTime asks the user instead, but this one must not wait for a parent.
+  firmwareValidator.Validate();
+
   if (attributeHandle == commandHandle) {
     return OnCommand(context->om);
   }

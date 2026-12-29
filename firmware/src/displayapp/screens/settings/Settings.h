@@ -38,9 +38,9 @@ namespace Pinetime {
           {Symbols::batteryHalf, "Battery", Apps::BatteryInfo},
 
           {Symbols::bluetooth, "Bluetooth", Apps::SettingBluetooth},
-          {Symbols::shieldAlt, "Over-the-air", Apps::SettingOTA},
           {Symbols::check, "Firmware", Apps::FirmwareValidation},
           {Symbols::list, "About", Apps::SysInfo},
+          {Symbols::none, "None", Apps::None},
         }};
         ScreenList<nScreens> screens;
       };

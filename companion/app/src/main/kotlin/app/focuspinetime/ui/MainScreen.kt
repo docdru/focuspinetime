@@ -55,6 +55,7 @@ import app.focuspinetime.Phase
 import app.focuspinetime.Problem
 import app.focuspinetime.R
 import app.focuspinetime.ServerAccess
+import app.focuspinetime.Software
 import app.focuspinetime.State
 import app.focuspinetime.Status
 import app.focuspinetime.Store
@@ -70,6 +71,7 @@ import kotlinx.coroutines.withContext
 fun MainScreen(store: Store, bridge: Bridge) {
     val state by store.state.collectAsStateWithLifecycle()
     val status by bridge.status.collectAsStateWithLifecycle()
+    val software by bridge.software.collectAsStateWithLifecycle()
     val colors = if (isSystemInDarkTheme()) {
         darkColorScheme(primary = Color(0xFFF5C542), onPrimary = Color(0xFF2B2100))
     } else {
@@ -82,7 +84,10 @@ fun MainScreen(store: Store, bridge: Bridge) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-                if (state.complete) StatusSection(state, status, bridge)
+                if (state.complete) {
+                    StatusSection(state, status, bridge)
+                    SoftwareSection(software, bridge)
+                }
                 ServerSection(state, store)
                 WatchSection(state, store, bridge)
                 if (state.complete) BatterySection()
@@ -123,6 +128,33 @@ private fun StatusSection(state: State, status: Status, bridge: Bridge) {
         if (status.phase != Phase.UP_TO_DATE) {
             TextButton({ BridgeService.start(context); bridge.nudge() }) { Text(stringResource(R.string.try_now)) }
         }
+    }
+}
+
+/** Only there when the watch has older software than this app brings along. */
+@Composable
+private fun SoftwareSection(software: Software, bridge: Bridge) {
+    if (!software.outdated && software.problem == null) return
+    Section(stringResource(R.string.software)) {
+        val progress = software.progress
+        if (progress != null) {
+            Text(stringResource(R.string.software_installing, (progress * 100).toInt()))
+            LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
+            return@Section
+        }
+        software.problem?.let {
+            ErrorText(
+                stringResource(
+                    when (it) {
+                        Software.Problem.BATTERY_LOW -> R.string.software_battery
+                        Software.Problem.ROUTINE_RUNS -> R.string.software_routine
+                        Software.Problem.FAILED -> R.string.software_failed
+                    },
+                ),
+            )
+        }
+        Text(stringResource(R.string.software_help))
+        Button({ bridge.install() }, enabled = software.outdated) { Text(stringResource(R.string.software_install)) }
     }
 }
 

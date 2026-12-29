@@ -38,6 +38,13 @@
     <string name="error_wrong_firmware">This watch doesn\'t have the FocusPineTime software, or a different version of it.</string>
     <string name="error_watch_failed">The transfer to the watch failed. The app keeps trying.</string>
     <string name="error_rejected">The watch refused the plan (error %d).</string>
+    <string name="software">New software for the watch</string>
+    <string name="software_help">Put the watch next to the phone and leave it there. It takes about ten minutes, then the watch restarts. Until then it works as before.</string>
+    <string name="software_install">Install</string>
+    <string name="software_installing">Installing… %d %%</string>
+    <string name="software_battery">The watch needs more battery. Put it on the charger and try again.</string>
+    <string name="software_routine">A routine is running on the watch. Try again when it is over.</string>
+    <string name="software_failed">The software was not installed. The watch keeps the old one. Hold it near the phone and try again.</string>
     <string name="battery">One more step</string>
     <string name="battery_help">Allow the app to keep running in the background. Otherwise changes only reach the watch while the app is open.</string>
     <string name="battery_allow">Allow</string>

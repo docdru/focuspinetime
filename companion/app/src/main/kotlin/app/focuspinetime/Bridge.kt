@@ -166,11 +166,11 @@ class Bridge(private val context: Context, private val store: Store) {
                     if (!currentSoftware.value.outdated) throw e
                     current.value = Status(Phase.WORKING, Problem.Watch.WRONG_FIRMWARE)
                     while (true) { // until the parent installs the new one, which this app understands
-                        select<Unit> {
-                            installs.onReceive { }
-                            gatt.taps.onReceiveCatching { if (it.isClosed) throw GattException(Gatt.LINK_LOST) }
+                        val wanted = select<Boolean> {
+                            installs.onReceive { true }
+                            gatt.taps.onReceiveCatching { if (it.isClosed) throw GattException(Gatt.LINK_LOST) else false }
                         }
-                        install(gatt)
+                        if (wanted) install(gatt)
                     }
                 }
             } catch (e: GattException) {
@@ -251,7 +251,7 @@ class Bridge(private val context: Context, private val store: Store) {
         val battery = gatt.read(DeviceInfo.BATTERY_SERVICE, DeviceInfo.BATTERY_LEVEL).firstOrNull()?.toInt() ?: 0
         val obstacle = when {
             running != null && running.date != 0 && !running.checklist -> Software.Problem.ROUTINE_RUNS
-            battery < MIN_BATTERY && !running.charging -> Software.Problem.BATTERY_LOW
+            battery < MIN_BATTERY && running?.charging != true -> Software.Problem.BATTERY_LOW
             else -> null
         }
         currentSoftware.update { it.copy(problem = obstacle, progress = if (obstacle == null) 0f else null) }

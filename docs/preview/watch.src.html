@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Kids watch preview</title>
-<meta name="claude:search" content="A clickable preview of a children's smartwatch. Goes through a school morning like the MorningRoutine tablet app: sunrise, a slim colored ring of steps around an analog clock, yes or not-yet questions, a running-late screen, and stars. Move the time, tap the watch, and hold the side button for the parent lock.">
+<meta name="claude:search" content="A clickable preview of a children's smartwatch. Goes through a school morning like the MorningRoutine tablet app: sunrise, a slim colored ring of steps around an analog clock, yes or not-yet questions, a running-late screen, and stars. Also has an evening routine and a checklist for the school bag. Move the time, tap the watch, and hold the side button for the parent lock.">
 <meta name="viewport" content="width=device-width">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -29,7 +29,7 @@ section{background:var(--panel);border-radius:22px;padding:20px;margin-bottom:16
 input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .row{margin-top:6px}.row button{font:700 16px "Nunito Sans",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer}
-#play{background:var(--ink);color:var(--panel)}
+#play,.row [aria-pressed=true]{background:var(--ink);color:var(--panel)}
 :focus-visible{outline:3px solid var(--hot);outline-offset:3px}
 ol{list-style:none;margin:0;padding:0}
 li{display:flex;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}li:first-child{border:0}
@@ -39,23 +39,33 @@ li.done span{text-decoration:line-through;opacity:.65}li.cur span{font-weight:70
 @media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}#case{width:min(84%,300px);padding:48px 0}}
 @media(prefers-reduced-motion:reduce){.buzz #body{animation:none}}
 </style></head><body><main>
-<header><h1>Try the kids watch</h1><p>The morning runs like on the MorningRoutine tablet, with the steps as a colored ring around the clock. The morning is a sample.</p></header>
+<header><h1>Try the kids watch</h1><p>The morning runs like on the MorningRoutine tablet, with the steps as a colored ring around the clock. In the afternoon and evening there can be a checklist or another routine. All of them are samples.</p><div class="row" id="pick"></div></header>
 <div><div id="case"><div id="body"><svg id="screen" viewBox="0 0 240 240" role="button" tabindex="0" aria-label="Watch screen"></svg><button id="side" aria-label="Watch button. Hold for a second for the parent lock"></button></div></div><p id="say" aria-live="polite"></p></div>
 <div>
-<section><div id="now"></div><input id="time" type="range" min="25080" max="29700" step="15" aria-label="Time of day"><div class="row"><button id="play"></button><button id="skip">Jump to what comes next</button><button id="again">Start over</button></div></section>
-<section><h2>This morning</h2><ol id="steps"></ol></section>
+<section><div id="now"></div><input id="time" type="range" step="15" aria-label="Time of day"><div class="row"><button id="play"></button><button id="skip">Jump to what comes next</button><button id="again">Start over</button></div></section>
+<section><h2 id="title"></h2><ol id="steps"></ol></section>
 <section><h2>For parents</h2><p>Hold the button on the side for a second, then solve the sum. There are no other apps, menus or notifications to find.</p></section>
 </div></main>
 <script>{
 @FACE@
-const $=i=>document.getElementById(i),GREEN='#2e9d5b',AMBER='#f5b83d',GOLD='#e08a00',GONE='#aaaaad',H=3600,EARLIEST=25080,LATEST=29700;
-const P={wake:7*H,leave:7*H+3000,scene:600,repeat:120,max:3,goal:5,late:1200,steps:[[1,'Get dressed',10,1,8,'#b79cf0'],[2,'Breakfast',17,2,0,'#f59a4a'],[3,'Brush teeth',6,1,4,'#8bd16a'],[4,'Pack the snack',5,0,3,'#4cc9b0'],[5,'Shoes and jacket',5,1,3,'#f2766b'],[6,'Out of the door',2,0,0,'#f48fb1']].map(([icon,name,min,rem,ask,color])=>({icon,name,min,rem,ask,color}))};
+const $=i=>document.getElementById(i),GREEN='#2e9d5b',AMBER='#f5b83d',GOLD='#e08a00',GONE='#aaaaad',H=3600;
+// The samples. Steps: icon, name, minutes, reminders, ask after minutes, color. Questions: icon, name, step, minutes after its start
+const rules={repeat:120,max:3,goal:5},plans=[
+{name:'Morning',title:'This morning',morning:true,wake:7*H,leave:7*H+3000,scene:600,late:1200,steps:[[1,'Get dressed',10,1,8,'#b79cf0'],[2,'Breakfast',17,2,0,'#f59a4a'],[3,'Brush teeth',6,1,4,'#8bd16a'],[4,'Pack the snack',5,0,3,'#4cc9b0'],[5,'Shoes and jacket',5,1,3,'#f2766b'],[6,'Out of the door',2,0,0,'#f48fb1']],questions:[[26,'Fresh underwear',0,3],[27,'Snack box packed',3,2],[8,'School bag ready',4,2]]},
+{name:'School bag',title:'Pack the school bag, 16:00 to 18:00',list:true,remind:1800,wake:16*H,leave:18*H,scene:0,late:0,steps:[[15,'Books',0,0,0,'#6db3f2'],[27,'Snack box',0,0,0,'#4cc9b0'],[17,'Sports things',0,0,0,'#8bd16a']],questions:[]},
+{name:'Evening',title:'This evening',wake:19*H,leave:19*H+1800,scene:0,late:1200,steps:[[32,'Tidy up',10,1,6,'#f59a4a'],[3,'Brush teeth',5,1,3,'#8bd16a'],[23,'Pajamas and story',14,0,0,'#b79cf0'],[36,'Lights out',1,0,0,'#6db3f2']],questions:[]}];
+for(const p of plans){Object.assign(p,rules);p.steps=p.steps.map(([icon,name,min,rem,ask,color])=>({icon,name,min,rem,ask,color}))}
+let P,first,sceneEnd,last,closeAt,asks,EARLIEST,LATEST;
+function load(p){P=p;
 let end=P.leave;for(const s of [...P.steps].reverse()){s.to=end;end-=s.min*60;s.from=end}
-const first=P.steps[0].from,sceneEnd=Math.min(P.wake+P.scene,first),last=P.steps.length-1,closeAt=P.leave+P.late;
-// What can be asked: "done?" for each step, then the questions
-const asks=[...P.steps.map(s=>({icon:s.icon,name:s.name,at:s.ask?s.from+s.ask*60:0})),{icon:26,name:'Fresh underwear',at:P.steps[0].from+180},{icon:27,name:'Snack box packed',at:P.steps[3].from+120},{icon:8,name:'School bag ready',at:P.steps[4].from+120}];
+ first=P.list?P.wake:P.steps[0].from;sceneEnd=Math.min(P.wake+P.scene,first);last=P.steps.length-1;closeAt=P.leave+P.late;EARLIEST=P.wake-120;LATEST=closeAt+300;
+ // What can be asked: "done?" for each step, then the questions
+ asks=[...P.steps.map(s=>({icon:s.icon,name:s.name,at:s.ask?s.from+s.ask*60:0})),...P.questions.map(([icon,name,step,min])=>({icon,name,at:P.steps[step].from+min*60}))];
+ $('time').min=EARLIEST;$('time').max=LATEST;$('title').textContent=P.title;
+ $('pick').innerHTML=plans.map((q,i)=>`<button data-i="${i}" aria-pressed="${q==P}">${q.name}</button>`).join('')}
+const nextOpen=from=>P.steps.findIndex((s,i)=>i>=from&&!done[i]);
 let now,done,count,again,asking,skipped,over,playing=false,stars=3,flash=null,screen='',sum,typed='',buzzing;
-const hm=t=>`${t/H|0}:${String((t%H)/60|0).padStart(2,'0')}`,current=()=>P.steps.findLastIndex(s=>s.from<=now);
+const hm=t=>`${t/H|0}:${String((t%H)/60|0).padStart(2,'0')}`,current=()=>P.list?nextOpen(0):P.steps.findLastIndex(s=>s.from<=now);
 const phase=()=>over?over:now<P.wake||now>=closeAt?'idle':now<sceneEnd&&!skipped?'wake':asking>=0?'ask':now>=P.leave?'late':'run';
 const say=t=>{$('say').textContent=t};
 function buzz(t){say(t);$('case').classList.remove('buzz');void $('case').offsetWidth;$('case').classList.add('buzz');clearTimeout(buzzing);buzzing=setTimeout(()=>$('case').classList.remove('buzz'),600)}
@@ -64,25 +74,27 @@ const due=j=>done[j]?0:count[j]?again[j]:asks[j].at;
 // One second of the morning, with the rules of Engine::Tick
 function second(){const ph=phase(),i=current(),s=P.steps[i];
  if(ph=='wake'){if(now==P.wake)buzz('Wake-up time. The sun rises and the watch vibrates gently. A tap skips it.');return}
- if(ph=='late'){if((now-P.leave)%120==0)buzz(now==P.leave?'Leave time is over. The minutes count up, and the open steps can still be tapped. The door ends it.':'It knocks every two minutes while it is late.');return}
+ if(ph=='late'){if((now-P.leave)%120==0)buzz(now==P.leave?`${P.morning?'Leave time':'The time'} is over. The minutes count up, and the open steps can still be tapped. The big picture ends it.`:'It knocks every two minutes while it is late.');return}
  if(ph!='run')return;
+ if(P.list){if((now-P.wake)%P.remind==0)buzz(now==P.wake?'The checklist begins: one equal part of the ring for each thing. Any order is fine.':'A reminder every half hour, until all is done.');return}
  if(first-sceneEnd>=20&&now==first-Math.min(60,(first-sceneEnd)/2))buzz('A short nudge: the first step is about to begin.');
  if(s&&now==s.from)buzz(s.name+' begins at its own time, as on the tablet. The watch vibrates.');
  if(s&&!done[i])for(let k=1;k<=s.rem;k++)if(now==Math.floor(s.to-s.min*60/2**k))buzz('A reminder. They come closer together towards the end of a step.');
  const j=asks.map((q,j)=>j).filter(j=>due(j)&&due(j)<=now).sort((a,b)=>due(a)-due(b))[0];
  if(j!=null){asking=j;count[j]++;again[j]=0;buzz(asks[j].name+'? The check mark means yes, the clock means "not yet, ask me again".')}}
-function begin(t){now=t;done=asks.map(()=>false);count=asks.map((q,j)=>q.at&&q.at<t?P.max:0);again=asks.map(()=>0);asking=-1;skipped=over=flash=null;screen='';say(t<P.wake?'Before the routine it is just a clock.':'');draw()}
+function begin(t){now=t;done=asks.map(()=>false);P.done=done;count=asks.map((q,j)=>q.at&&q.at<t?P.max:0);again=asks.map(()=>0);asking=-1;skipped=over=flash=null;screen='';say(t<P.wake?'Before the routine it is just a clock.':'');draw()}
 function go(to){to=Math.min(LATEST,to);if(to<now)return begin(to);while(now<to){now++;const was=asking;second();if(asking>=0&&was<0&&!playing)break}
- if(now>=closeAt&&!over)say('Twenty minutes after leave time the routine closes without a star.');if(now>=LATEST)playing=false;draw()}
+ if(now>=closeAt&&!over)say(P.list?'The time is over, and the clock is just a clock again.':`Twenty minutes after ${P.morning?'leave time the routine closes without a star':'its end the routine closes'}.`);if(now>=LATEST)playing=false;draw()}
 function show(o,ms,after){flash=o;draw();setTimeout(()=>{if(flash==o){flash=null;after&&after();draw()}},ms)}
-function finish(){const star=now<=P.leave;asking=-1;over=star?'star':'bye';if(star)stars++;
+function finish(){asking=-1;if(!P.morning){over='ok';buzz('All done. Only the morning earns a star.');return show({},3000,()=>{over='ok-over'})}
+ const star=now<=P.leave;asking=-1;over=star?'star':'bye';if(star)stars++;
  buzz(star?stars%P.goal?'Out of the door in time: a star.':'The fifth star: time for the treat.':'Out of the door, but after leave time: no star today.');show({},8000,()=>{over+='-over'})}
-function yes(j){done[j]=true;asking=-1;if(j==last)return finish();say(j>last?'Good, done.':'Done. The picture fades, and the next step begins at its own time.');show({check:true},1000)}
-function no(){if(count[asking]<P.max)again[asking]=now+P.repeat;say(count[asking]<P.max?'Not yet: the watch asks again in two minutes, up to three times.':'Not yet, and that was the last time it asks.');asking=-1}
+function yes(j){done[j]=true;asking=-1;if(P.list){asking=nextOpen(j+1);if(nextOpen(0)<0)return finish();say(asking<0?'What is still open stays on the ring.':'Done, and here is the next thing.');return show({check:asking<0},asking<0?1000:300)}if(j==last)return finish();say(j>last?'Good, done.':'Done. The picture fades, and the next step begins at its own time.');show({check:true},1000)}
+function no(){if(P.list){asking=nextOpen(asking+1);return say('Not yet: it stays on the ring. Tap the clock to go through what is open.')}if(count[asking]<P.max)again[asking]=now+P.repeat;say(count[asking]<P.max?'Not yet: the watch asks again in two minutes, up to three times.':'Not yet, and that was the last time it asks.');asking=-1}
 const bg=c=>`<rect width="240" height="240" fill="${c}"/>`,box=(x,y,w,h,r,c,k)=>`<rect data-k="${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`,hot=(k,s)=>`<g data-k="${k}">${s}</g>`;
 const fade=(id,...c)=>`<linearGradient id="${id}" x2="0" y2="1">${c.map((x,i)=>`<stop offset="${i/(c.length-1)}" stop-color="${x}"/>`).join('')}</linearGradient>`+bg(`url(#${id})`);
 const views={
-idle:()=>clockFace(now),'bye-over':()=>clockFace(now),'star-over':()=>clockFace(now,null,{id:60,color:WAKE}),
+idle:()=>clockFace(now),'ok-over':()=>clockFace(now),ok:()=>bg(GREEN)+pic(61,120,120,96,'#fff'),'bye-over':()=>clockFace(now),'star-over':()=>clockFace(now,null,{id:60,color:WAKE}),
 wake(){const t=(now-P.wake)/(sceneEnd-P.wake),y=240*(.95-.55*t),mix=(a,b)=>'rgb('+[0,2,4].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t))+')',ball=(x,y,r,c,o=1)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${o}"/>`;
  return fade('sky',mix('141b3a','6fa8dc'),mix('3a2b5c','ffc48c'),mix('5c3a4f','ffe6b0'))+ball(120,y,67,'#ffd27a',.2)+ball(120,y,46,'#ffc95a',.4)+ball(120,y,31,'#ffb938')+ball(36,348,150,mix('1e2a28','6daa5c'))+ball(204,360,140,mix('223330','7fbf6a'))},
 run(){const i=current(),k=Math.max(i,0);return hot('now',clockFace(now,P,flash?.check?{id:61,color:'#8bd16a'}:{id:P.steps[k].icon,color:i<0||done[i]?'#77777d':P.steps[k].color}))},
@@ -96,13 +108,13 @@ const settings=()=>bg('#000')+['Display','Wake Up','Date &amp; Time','Battery'].
 function draw(){const ph=phase();$('screen').innerHTML=screen=='gate'?gate():screen?settings():views[ph]();
  $('now').textContent=hm(now);$('time').value=now;$('time').setAttribute('aria-valuetext',hm(now));$('play').textContent=playing?'Pause':'Let time run';
  const cur=now>=P.wake&&now<P.leave&&!over?current():-1;
- $('steps').innerHTML=`<li><i style="background:${WAKE}">${glyph(67)}</i><span>Wake up, ${(first-P.wake)/60} min</span><b>${hm(P.wake)}</b></li>`+P.steps.map((s,i)=>`<li class="${done[i]?'done':i==cur?'cur':''}"><i style="background:${s.color}">${glyph(s.icon)}</i><span>${s.name}, ${s.min} min</span><b>${hm(s.from)}</b></li>`).join('')}
+ $('steps').innerHTML=(P.morning?`<li><i style="background:${WAKE}">${glyph(67)}</i><span>Wake up, ${(first-P.wake)/60} min</span><b>${hm(P.wake)}</b></li>`:'')+P.steps.map((s,i)=>`<li class="${done[i]?'done':i==cur&&!P.list?'cur':''}"><i style="background:${s.color}">${glyph(s.icon)}</i><span>${s.name}${P.list?'':`, ${s.min} min`}</span><b>${P.list?'':hm(s.from)}</b></li>`).join('')}
 function tap(k){
  if(screen=='gate'){if(k==null)return;typed=keys[k]=='<'?'':typed+keys[k];
   if(typed.length==2){const ok=+typed==sum[0]*sum[1];screen=ok?'settings':'';say(ok?'Settings for parents. Press the side button to leave.':'Wrong answer, back to the clock.');typed=''}return draw()}
  if(screen||flash)return;const ph=phase(),i=current();
  if(ph=='wake'){skipped=true;say('Awake. The first step shows faded until it begins.')}
- else if(ph=='run'&&k=='now'){if(i<0)say('The first step has not begun yet.');else if(!done[i])return yes(i)}
+ else if(ph=='run'&&k=='now'){if(P.list){asking=i;say('It goes through what is still open. The check mark means yes, the clock means "not yet".');return draw()}if(i<0)say('The first step has not begun yet.');else if(!done[i])return yes(i)}
  else if(ph=='ask'){if(k=='yes')return yes(asking);if(k=='no')no()}
  else if(ph=='late'){if(k=='out')return finish();if(k)return yes(+k.slice(4))}
  else if(ph!='run')say('Nothing to tap: it is just a clock.');draw()}
@@ -115,9 +127,11 @@ $('side').onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&!e.repeat)down()};$('si
 $('time').oninput=e=>go(+e.target.value);
 $('play').onclick=()=>{if(now>=LATEST)begin(EARLIEST);playing=!playing;draw()};
 $('skip').onclick=()=>{if(flash||screen||over)return;if(phase()=='ask')return say('First answer the question on the watch.');
- const at=[P.wake,...P.steps.map(s=>s.from),P.leave,P.leave+120,closeAt,...asks.map((q,j)=>due(j))].filter(t=>t>now);if(at.length)go(Math.min(...at))};
+ const at=[P.wake,...P.steps.map(s=>s.from),P.leave,...(P.late?[P.leave+120]:[1,2,3].map(n=>P.wake+n*P.remind)),closeAt,...asks.map((q,j)=>due(j))].filter(t=>t>now);if(at.length)go(Math.min(...at))};
 $('again').onclick=()=>{playing=false;begin(P.wake-60)};
 setInterval(()=>{if(playing&&!flash&&!screen&&phase()!='ask'&&!over)go(now+10)},250);
-begin(first+60);say('It is time to get dressed. Tap the watch when it is done.');
+$('pick').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;playing=false;load(plans[i]);begin(P.wake);if(P.morning)start();else{second();draw()}};
+function start(){begin(first+60);say('It is time to get dressed. Tap the watch when it is done.')}
+load(plans[0]);start();
 document.fonts.load('24px kids').then(draw);
 }</script></body></html>

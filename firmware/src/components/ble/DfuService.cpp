@@ -13,12 +13,9 @@ constexpr ble_uuid128_t DfuService::revisionCharacteristicUuid;
 constexpr ble_uuid128_t DfuService::packetCharacteristicUuid;
 
 namespace {
-#ifdef PINETIME_IS_RECOVERY // has no display for a pairing code
-  constexpr ble_gatt_chr_flags pairedOnly = 0;
-#else
-  // Only a phone that was paired with the code on the watch's display may install a firmware
+  // Only a phone that was paired with the code on the watch's display may install a firmware.
+  // Also in the recovery firmware, which this project doesn't build: it can't show the code, so it would need another way.
   constexpr ble_gatt_chr_flags pairedOnly = BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN;
-#endif
 }
 
 int DfuServiceCallback(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt_access_ctxt* ctxt, void* arg) {

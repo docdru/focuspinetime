@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Pinetime::Controllers::Routine;
@@ -102,6 +103,22 @@ namespace {
     noMinutes[16 + 10 + 2] = 0;
     noMinutes = Sealed(noMinutes);
     CHECK(Engine::Validate(noMinutes.data(), noMinutes.size()) == PlanError::Entry);
+    // Offset and value: flags, treat icon, reserved byte, icon and color of the first step, icon of the first question
+    const size_t step = 16 + 10;
+    const size_t question = step + good[16 + 6] * 5;
+    const std::vector<std::pair<size_t, uint8_t>> wrong {
+      {8, 2}, {8, 0x80}, {14, 0}, {15, 1}, {step, 0}, {step + 1, 8}, {step + 1, 0xff}, {question, 0}};
+    for (const auto& [offset, value] : wrong) {
+      auto bad = good;
+      bad[offset] = value;
+      bad = Sealed(bad);
+      CHECK(Engine::Validate(bad.data(), bad.size()) == PlanError::Entry);
+    }
+    // A picture that only a newer version knows
+    auto newer = good;
+    newer[step] = 255;
+    newer = Sealed(newer);
+    CHECK(Engine::Validate(newer.data(), newer.size()) == PlanError::None);
     auto wrongOrder = good;
     wrongOrder[16] += 30;
     wrongOrder = Sealed(wrongOrder);
@@ -438,6 +455,29 @@ namespace {
     CHECK(e.Tick(At(7, 0)) == Event::Start);
   }
 
+  // The same rule as in the tablet app and on the server
+  void ASickDayKeepsTheStreak() {
+    for (const bool started : {true, false}) {
+      Engine e;
+      for (uint8_t day = 1; day <= 3; day++) {
+        std::vector<uint8_t> plan {'F', 'P', 3, 1,  0, 0, 0, 0, 0, 0, 1, 3, 20, 5, 69, 0, day,
+                                   80,  0,   1, 10, 1, 1, 0, 0, 0, 6, 0, 5, 0, 0, 0,  0, 0,  0};
+        plan = Sealed(plan);
+        CHECK(e.SetPlan(plan.data(), plan.size()) == PlanError::None);
+        const uint16_t date = 80 * 256 + day;
+        if (day != 2) {
+          e.Tick({date, 256 * 60});
+          CHECK(e.CompleteStep({date, 256 * 60}, 0));
+        } else if (started) {
+          e.Tick({date, 256 * 60});
+          e.Tick({date, 300 * 60});
+          CHECK(e.RecordCount() == 2 && e.MissedCount() == 1);
+        }
+      }
+      CHECK(e.GetRewards().streak == 2 && e.GetRewards().stars == 2);
+    }
+  }
+
   void StreaksCountRoutineDays() {
     Engine e;
     for (int day = 0; day < 20; day++) {
@@ -489,6 +529,7 @@ int main(int, char** argv) {
   AnEveningWithoutSunrise();
   MorningsAreKeptLongest();
   ClockChanges();
+  ASickDayKeepsTheStreak();
   StreaksCountRoutineDays();
   std::puts("routine tests passed");
 }

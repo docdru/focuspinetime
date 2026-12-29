@@ -61,6 +61,10 @@ PlanError Engine::Validate(const uint8_t* data, size_t size) {
   if (Crc32(data, end) != Read32(data + end)) {
     return PlanError::Checksum;
   }
+  // Unknown flags and reserved bytes mean something this version can't do
+  if ((data[8] & ~1) != 0 || data[14] == 0 || data[15] != 0) {
+    return PlanError::Entry;
+  }
   if (data[3] > maxEntries || data[9] > 60 || !Between(data[10], 1, 60) || data[11] > 10 || !Between(data[12], 1, 60) ||
       !Between(data[13], 1, 30)) {
     return PlanError::Entry;
@@ -90,13 +94,17 @@ PlanError Engine::Validate(const uint8_t* data, size_t size) {
       return PlanError::Size;
     }
     for (uint8_t s = 0; s < stepCount; s++, offset += stepSize) {
+      // An icon that this version doesn't know yet is no reason to have no plan at all
+      if (data[offset] == 0 || data[offset + 1] >= colorCount) {
+        return PlanError::Entry;
+      }
       if (!Between(data[offset + 2], 1, maxStepMinutes) || data[offset + 3] > maxReminders || data[offset + 4] > maxStepMinutes) {
         return PlanError::Entry;
       }
     }
     for (uint8_t q = 0; q < questionCount; q++, offset += questionSize) {
       const uint16_t at = Read16(data + offset + 1);
-      if (at < wake || at > leave) {
+      if (data[offset] == 0 || at < wake || at > leave) {
         return PlanError::Entry;
       }
     }
@@ -283,7 +291,8 @@ void Engine::AddRecord(const Record& record) {
   records[recordCount++] = record;
 }
 
-// Writes the record of a routine that was started but never finished.
+// Writes the record of a routine that was started but never finished. As on the tablet and the server,
+// a morning that nobody finished (a sick day) neither counts for the streak nor ends it.
 void Engine::CloseMissed(Moment now) {
   if (progressDate == 0) {
     return;
@@ -300,6 +309,7 @@ void Engine::CloseMissed(Moment now) {
     if (now.date > entry.date || over || replaced) {
       const uint8_t flags = entry.kind == Kind::Morning ? 0 : Record::flagExtra;
       AddRecord({entry.date, entry.wake, entry.stepCount, flags, doneSteps, Record::notFinished});
+      missedCount++;
       progressDate = 0;
       asking = none;
     }

@@ -19,6 +19,7 @@ namespace Pinetime {
       static constexpr uint8_t maxStepMinutes = 120;
       static constexpr uint8_t maxReminders = 6;
       static constexpr uint8_t maxRecords = 16;
+      static constexpr uint8_t colorCount = 8;
       static constexpr size_t recordSize = 10;
       static constexpr size_t progressSize = 8;
       static constexpr size_t rewardsSize = 10;
@@ -214,6 +215,11 @@ namespace Pinetime {
           return recordCount;
         }
 
+        /** Grows with each record that Tick writes, also when the oldest one makes room for it. */
+        uint32_t MissedCount() const {
+          return missedCount;
+        }
+
         /** Oldest first. @return bytes written (recordSize each) */
         size_t SaveRecords(uint8_t* out) const;
         void RestoreRecords(const uint8_t* in, size_t size);
@@ -266,6 +272,7 @@ namespace Pinetime {
         Rewards rewards;
         std::array<Record, maxRecords> records {};
         size_t recordCount = 0;
+        uint32_t missedCount = 0;
 
         std::optional<Moment> lastTick;
         bool wasRunning = false;

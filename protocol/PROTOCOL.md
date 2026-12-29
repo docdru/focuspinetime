@@ -40,13 +40,15 @@ An entry is one routine on one day:
 The steps lie back to back and the last one ends at leave time. What would begin before wake time is cut off. The
 last step is the way out of the door: completing it ends the routine.
 A *morning* begins with the sunrise. An *other routine* has none, otherwise it is the same.
-Each routine that ends by its leave time earns a star, and each checklist that is done. The streak only counts mornings.
+Each routine that ends by its leave time earns a star, and each checklist that is done. The streak only counts mornings:
+leaving late ends it, a morning that nobody finished (a sick day) neither counts nor ends it.
 
 A *checklist* is there from wake time to leave time. Its steps can be done in any order and it ends when all of them are
 done, or at leave time. It has no questions, and minutes, reminders and "is it done?" of its steps mean nothing.
 
 Entries are in time order, don't overlap, and end before midnight.
-The watch rejects a plan that breaks any rule and keeps the old one.
+The watch rejects a plan that breaks any rule and keeps the old one. That includes other flags, a reserved byte that
+is not 0, and icon id 0. It accepts icon ids that it doesn't know, because it may be older than the server.
 
 Colors, in order: `B79CF0` `F59A4A` `6DB3F2` `8BD16A` `4CC9B0` `F2766B` `F48FB1` `F5C542` (as in MorningRoutine).
 

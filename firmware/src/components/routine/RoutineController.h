@@ -23,7 +23,7 @@ namespace Pinetime {
       bool Tick();
       /** Returns the event of the last ticks and clears it. */
       Routine::Event TakeEvent();
-      /** Writes what has changed. The external flash must be awake. */
+      /** Writes what has changed. The external flash must be awake. What can't be written is tried again later. */
       void Save();
 
       // What the child can do, see Routine::Engine
@@ -58,7 +58,7 @@ namespace Pinetime {
     private:
       Routine::Moment Now() const;
       size_t ReadFile(const char* name, uint8_t* data, size_t size);
-      void WriteFile(const char* name, const uint8_t* data, size_t size);
+      bool WriteFile(const char* name, const uint8_t* data, size_t size);
 
       DateTime& dateTimeController;
       FS& fs;
@@ -69,6 +69,7 @@ namespace Pinetime {
       Routine::Progress lastProgress;
       bool planChanged = false;
       bool resultsChanged = false;
+      uint8_t saveAgainIn = 0; // seconds until the next try, 0 = the last one worked
     };
   }
 }

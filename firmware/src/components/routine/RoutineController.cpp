@@ -12,6 +12,8 @@ namespace {
   constexpr const char* planFile = "/routine/plan.dat";
   constexpr const char* resultsFile = "/routine/progress.dat";
   constexpr const char* temporaryFile = "/routine/new.dat";
+  // Not every second: a broken flash would keep the watch awake
+  constexpr uint8_t saveAgainSeconds = 60;
   constexpr size_t recordsOffset = Routine::progressSize + Routine::rewardsSize;
   constexpr size_t resultsSize = recordsOffset + Routine::maxRecords * Routine::recordSize;
 
@@ -63,15 +65,18 @@ bool RoutineController::Tick() {
   }
   lastSecond = now.second;
   Lock lock(mutex);
-  const size_t recordCount = engine.RecordCount();
+  const uint32_t missedCount = engine.MissedCount();
   const auto event = engine.Tick(now);
-  if (engine.RecordCount() != recordCount) {
+  if (engine.MissedCount() != missedCount) {
     resultsChanged = true;
   }
   if (event != Routine::Event::None) {
     pendingEvent = event;
   }
-  return event != Routine::Event::None || planChanged || resultsChanged;
+  if (saveAgainIn > 0) {
+    saveAgainIn--;
+  }
+  return event != Routine::Event::None || (saveAgainIn == 0 && (planChanged || resultsChanged));
 }
 
 Routine::Event RoutineController::TakeEvent() {
@@ -93,9 +98,7 @@ void RoutineController::Save() {
       planChanged = false;
     }
   }
-  if (planSize > 0) {
-    WriteFile(planFile, buffer.get(), planSize);
-  }
+  const bool planFailed = planSize > 0 && !WriteFile(planFile, buffer.get(), planSize);
   size_t size = 0;
   {
     Lock lock(mutex);
@@ -106,9 +109,12 @@ void RoutineController::Save() {
       resultsChanged = false;
     }
   }
-  if (size > 0) {
-    WriteFile(resultsFile, buffer.get(), size);
-  }
+  const bool resultsFailed = size > 0 && !WriteFile(resultsFile, buffer.get(), size);
+  // Cleared before writing, so that a change made meanwhile is not forgotten
+  Lock lock(mutex);
+  planChanged |= planFailed;
+  resultsChanged |= resultsFailed;
+  saveAgainIn = planFailed || resultsFailed ? saveAgainSeconds : 0;
 }
 
 bool RoutineController::SkipSunrise() {
@@ -215,7 +221,7 @@ size_t RoutineController::ReadFile(const char* name, uint8_t* data, size_t size)
   return read > 0 ? read : 0;
 }
 
-void RoutineController::WriteFile(const char* name, const uint8_t* data, size_t size) {
+bool RoutineController::WriteFile(const char* name, const uint8_t* data, size_t size) {
   lfs_dir_t dir;
   if (fs.DirOpen(directory, &dir) == LFS_ERR_OK) {
     fs.DirClose(&dir);
@@ -225,10 +231,8 @@ void RoutineController::WriteFile(const char* name, const uint8_t* data, size_t 
   // Write a new file and swap it in, so that a restart in between leaves the old one
   lfs_file_t file;
   if (fs.FileOpen(&file, temporaryFile, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC) != LFS_ERR_OK) {
-    return;
+    return false;
   }
   const bool written = fs.FileWrite(&file, data, size) == static_cast<int>(size);
-  if (fs.FileClose(&file) == LFS_ERR_OK && written) {
-    fs.Rename(temporaryFile, name);
-  }
+  return fs.FileClose(&file) == LFS_ERR_OK && written && fs.Rename(temporaryFile, name) == LFS_ERR_OK;
 }

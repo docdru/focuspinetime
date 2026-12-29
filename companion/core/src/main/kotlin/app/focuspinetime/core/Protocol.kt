@@ -23,6 +23,9 @@ data class Progress(
     /** The bit that the watch asks about, 0xFF = none. */
     val asking: Int,
     val charging: Boolean,
+    /** Another routine than the morning. The tablet doesn't have it. */
+    val extra: Boolean = false,
+    val checklist: Boolean = false,
 )
 
 /**
@@ -30,7 +33,7 @@ data class Progress(
  * the server writes the one and reads the other.
  */
 object Protocol {
-    const val VERSION = 2
+    const val VERSION = 3
 
     val SERVICE: UUID = UUID.fromString("7a1c0000-5f3e-4d2b-9c86-e0b4a1d7f250")
     val COMMAND: UUID = UUID.fromString("7a1c0001-5f3e-4d2b-9c86-e0b4a1d7f250")
@@ -59,7 +62,11 @@ object Protocol {
     fun decodeProgress(bytes: ByteArray): Progress? {
         if (bytes.size < PROGRESS_SIZE) return null
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        return Progress(b.u16(), b.u16(), b.int.toLong() and 0xFFFFFFFFL, b.u8(), b.u8() and 1 != 0)
+        val (date, wake) = b.u16() to b.u16()
+        val done = b.int.toLong() and 0xFFFFFFFFL
+        val asking = b.u8()
+        val flags = b.u8()
+        return Progress(date, wake, done, asking, flags and 1 != 0, extra = flags shr 1 != 0, checklist = flags shr 1 == 2)
     }
 
     /** What was tapped elsewhere in the routine that [running] is about. */

@@ -2,7 +2,8 @@
 """Encodes a plan (protocol/PROTOCOL.md).
 
 make_plan.py vectors               rewrite the .bin files next to protocol/vectors/*.json
-make_plan.py now [minutes_ago] F   write a sample morning whose wake time was minutes_ago to file F, for the simulator
+make_plan.py now [minutes_ago] F [routine|checklist]
+                                   write a sample morning (or the other) that began minutes_ago to file F, for the simulator
 """
 import datetime
 import json
@@ -23,11 +24,14 @@ def minutes(time: str) -> int:
 def encode(plan: dict) -> bytes:
     o = plan["options"]
     flags = int(o["reminders"] == "even")
-    out = struct.pack("<2sBBI", b"FP", 2, len(plan["entries"]), plan["planId"])
+    out = struct.pack("<2sBBI", b"FP", 3, len(plan["entries"]), plan["planId"])
     out += bytes([flags, o["sceneMinutes"], o["repeatMinutes"], o["maxRepeats"], o["lateMinutes"], o["starGoal"], ICONS[o["treat"]], 0])
     for e in plan["entries"]:
+        kind = ["morning", "routine", "checklist"].index(e.get("kind", "morning"))
         date = (datetime.date.fromisoformat(e["date"]) - datetime.date(1970, 1, 1)).days
-        out += struct.pack("<HHHBB", date, minutes(e["wake"]), minutes(e["leave"]), len(e["steps"]), len(e["questions"]))
+        out += struct.pack(
+            "<HHHBBBB", date, minutes(e["wake"]), minutes(e["leave"]), len(e["steps"]), len(e["questions"]), kind, e.get("remindEvery", 0)
+        )
         for s in e["steps"]:
             out += bytes([ICONS[s["icon"]], s["color"], s["minutes"], s.get("reminders", 0), s.get("askAfter", 0)])
         for q in e["questions"]:
@@ -40,10 +44,13 @@ def main() -> None:
         for path in sorted((ROOT / "protocol/vectors").glob("*.json")):
             path.with_suffix(".bin").write_bytes(encode(json.loads(path.read_text())))
         return
-    ago = int(sys.argv[2]) if len(sys.argv) > 3 else 0
+    args = sys.argv[2:]
+    kind = args.pop() if args[-1] in ("routine", "checklist") else "morning"
+    ago = int(args[0]) if len(args) > 1 else 0
     wake = datetime.datetime.now() - datetime.timedelta(minutes=ago)
-    sample = json.loads((ROOT / "protocol/vectors/school-morning.json").read_text())
-    entry = sample["entries"][0]
+    name = "school-morning" if kind == "morning" else "afternoon"
+    sample = json.loads((ROOT / f"protocol/vectors/{name}.json").read_text())
+    entry = next(e for e in sample["entries"] if e.get("kind", "morning") == kind)
     shift = datetime.timedelta(minutes=wake.hour * 60 + wake.minute - minutes(entry["wake"]))
 
     def moved(time: str) -> str:
@@ -53,7 +60,7 @@ def main() -> None:
     for question in entry["questions"]:
         question["at"] = moved(question["at"])
     sample["entries"] = [entry]
-    Path(sys.argv[-1]).write_bytes(encode(sample))
+    Path(args[-1]).write_bytes(encode(sample))
 
 
 main()

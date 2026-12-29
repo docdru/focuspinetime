@@ -71,6 +71,8 @@ namespace {
   void PlansAreChecked() {
     const auto good = Load("school-morning.bin");
     CHECK(Engine::Validate(good.data(), good.size()) == PlanError::None);
+    const auto afternoon = Load("afternoon.bin");
+    CHECK(Engine::Validate(afternoon.data(), afternoon.size()) == PlanError::None);
     const auto empty = Load("empty.bin");
     CHECK(Engine::Validate(empty.data(), empty.size()) == PlanError::None);
     for (size_t n = 0; n < good.size(); n++) {
@@ -97,7 +99,7 @@ namespace {
       }
     }
     auto noMinutes = good;
-    noMinutes[16 + 8 + 2] = 0;
+    noMinutes[16 + 10 + 2] = 0;
     noMinutes = Sealed(noMinutes);
     CHECK(Engine::Validate(noMinutes.data(), noMinutes.size()) == PlanError::Entry);
     auto wrongOrder = good;
@@ -343,6 +345,79 @@ namespace {
     CHECK(!e.MarkDone(t, {monday, 420, 0xfff}) && e.RecordCount() == 1);
   }
 
+  Engine Afternoon() {
+    Engine e;
+    const auto plan = Load("afternoon.bin");
+    CHECK(e.SetPlan(plan.data(), plan.size()) == PlanError::None);
+    return e;
+  }
+
+  // 16:00 to 18:00, a reminder every 30 minutes: books, lunch box, sports things
+  void AChecklistInAnyOrder() {
+    auto e = Afternoon();
+    Expect(Run(e, At(15, 59), At(16, 40)), "16:00:00S 16:30:00r ");
+    auto v = e.GetView(At(16, 40));
+    CHECK(v.phase == Phase::Run && v.kind == Kind::Checklist && v.active && v.icon == 15);
+    CHECK(!e.OpenChecklist(At(15, 0)) && e.OpenChecklist(At(16, 40)) && !e.OpenChecklist(At(16, 40)));
+    CHECK(e.GetView(At(16, 40)).askIcon == 15 && e.GetProgress(At(16, 40)).kind == Kind::Checklist);
+    // Books not yet, lunch box yes, sports things not yet: back to the clock with two left
+    CHECK(e.Answer(At(16, 40), false) && e.GetView(At(16, 40)).askIcon == 27);
+    CHECK(e.Answer(At(16, 40), true) && e.GetView(At(16, 40)).askIcon == 17);
+    CHECK(e.Answer(At(16, 40), false));
+    v = e.GetView(At(16, 40));
+    CHECK(v.phase == Phase::Run && v.icon == 15);
+    const auto dial = e.GetDial(At(16, 40));
+    CHECK(dial.checklist && dial.count == 3 && dial.slices[1].done && !dial.slices[2].done && dial.slices[2].to == 3600);
+    Expect(Run(e, At(16, 40, 1), At(17, 1)), "17:00:00r ");
+    // The second round only has what is left
+    e.OpenChecklist(At(17, 1));
+    CHECK(e.Answer(At(17, 1), true) && e.GetView(At(17, 1)).askIcon == 17);
+    CHECK(e.Answer(At(17, 1), true));
+    v = e.GetView(At(17, 1));
+    CHECK(v.phase == Phase::Idle && !v.finishedToday && e.GetRewards().stars == 0);
+    Expect(Run(e, At(17, 1, 1), At(19, 9)), "");
+    uint8_t r[recordSize];
+    CHECK(e.SaveRecords(r) == recordSize && r[5] == 6 && r[6] == 7);
+  }
+
+  void AnUnfinishedChecklistJustEnds() {
+    auto e = Afternoon();
+    Run(e, At(15, 59), At(17, 59, 59));
+    e.OpenChecklist(At(17, 59, 59));
+    e.Answer(At(17, 59, 59), true);
+    Expect(Run(e, At(18, 0), At(18, 30)), "");
+    CHECK(e.GetView(At(18, 0)).phase == Phase::Idle && e.RecordCount() == 1);
+  }
+
+  void AnEveningWithoutSunriseAndStar() {
+    auto e = Afternoon();
+    e.Tick(At(7, 0));
+    e.CompleteStep(At(7, 0), 0);
+    CHECK(e.GetRewards().stars == 1 && e.GetView(At(12, 0)).starToday);
+    Expect(Run(e, At(19, 9), At(19, 30)), "19:10:00S 19:15:00r 19:20:00s 19:23:00A 19:25:00s ");
+    e.Answer(At(19, 30), true);
+    Expect(Run(e, At(19, 30, 1), At(19, 32)), "19:32:00L ");
+    CHECK(e.CompleteStep(At(19, 32), 2));
+    const auto v = e.GetView(At(19, 32));
+    // Late, but the morning's star and streak stay
+    CHECK(v.phase == Phase::Idle && v.starToday && e.GetRewards().stars == 1 && e.GetRewards().streak == 1);
+  }
+
+  void MorningsAreKeptLongest() {
+    Engine e;
+    std::vector<uint8_t> records;
+    for (uint8_t i = 0; i < maxRecords; i++) {
+      records.insert(records.end(), {i, 0, 0, 0, 1, uint8_t(i == 3 ? 4 : 0), 0, 0, 0xff, 0xff});
+    }
+    e.RestoreRecords(records.data(), records.size());
+    const auto plan = Load("afternoon.bin");
+    e.SetPlan(plan.data(), plan.size());
+    e.Tick(At(7, 0));
+    e.CompleteStep(At(7, 0), 0);
+    e.SaveRecords(records.data());
+    CHECK(records[0] == 0 && records[2 * recordSize] == 2 && records[3 * recordSize] == 4);
+  }
+
   void ClockChanges() {
     auto e = Morning();
     CHECK(e.Tick(At(3, 0)) == Event::None);
@@ -358,8 +433,8 @@ namespace {
   void StreaksCountRoutineDays() {
     Engine e;
     for (int day = 0; day < 20; day++) {
-      std::vector<uint8_t> plan {'F', 'P', 2, 1,  0, 0, 0, 0, 0, 0, 1, 3, 20, 5, 69, 0, uint8_t(day),
-                                 80,  0,   1, 10, 1, 1, 0, 6, 0, 5, 0, 0, 0,  0, 0,  0};
+      std::vector<uint8_t> plan {'F', 'P', 3, 1,  0, 0, 0, 0, 0, 0, 1, 3, 20, 5, 69, 0, uint8_t(day),
+                                 80,  0,   1, 10, 1, 1, 0, 0, 0, 6, 0, 5, 0, 0, 0,  0, 0,  0};
       plan = Sealed(plan);
       CHECK(e.SetPlan(plan.data(), plan.size()) == PlanError::None);
       const uint16_t date = 80 * 256 + day;
@@ -401,6 +476,10 @@ int main(int, char** argv) {
   NewPlanDuringARoutine();
   TapsAreShared();
   ATapElsewhereAnswersTheQuestion();
+  AChecklistInAnyOrder();
+  AnUnfinishedChecklistJustEnds();
+  AnEveningWithoutSunriseAndStar();
+  MorningsAreKeptLongest();
   ClockChanges();
   StreaksCountRoutineDays();
   std::puts("routine tests passed");

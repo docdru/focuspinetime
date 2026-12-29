@@ -13,7 +13,9 @@ using namespace Pinetime::Applications::Screens;
 using namespace Pinetime::Controllers::Routine;
 
 namespace {
+  constexpr uint32_t pauseMilliseconds = 400;
   constexpr uint32_t checkMilliseconds = 1000;
+  constexpr uint32_t doneMilliseconds = 3000;
   constexpr uint32_t endMilliseconds = 8000;
 
   constexpr int16_t size = 240; // of the screen
@@ -198,7 +200,7 @@ WatchFaceKids::~WatchFaceKids() {
 }
 
 void WatchFaceKids::Refresh() {
-  if (praise != Praise::None && lv_tick_elaps(praiseStart) >= (praise == Praise::Check ? checkMilliseconds : endMilliseconds)) {
+  if (praise != Praise::None && lv_tick_elaps(praiseStart) >= praiseLength) {
     praise = Praise::None;
     lv_obj_invalidate(canvas);
     shownSecond = 255;
@@ -223,7 +225,7 @@ void WatchFaceKids::Refresh() {
   }
 
   // The colored screens have no room for them
-  const bool plainClock = view.phase == Phase::Idle && praise != Praise::End;
+  const bool plainClock = view.phase == Phase::Idle && praise != Praise::End && praise != Praise::Done;
   batteryIcon.SetBatteryPercentage(batteryController.PercentRemaining());
   lv_obj_set_hidden(batteryIcon.GetObject(), !plainClock);
   lv_obj_set_hidden(charging, !plainClock || !batteryController.IsPowerPresent());
@@ -232,6 +234,11 @@ void WatchFaceKids::Refresh() {
 void WatchFaceKids::Draw(const lv_area_t* clip) const {
   if (praise == Praise::End) {
     DrawEnd(clip);
+    return;
+  }
+  if (praise == Praise::Done) {
+    Box(clip, screenArea, KidsStyle::green);
+    Icon(clip, KidsStyle::iconCheck, kids_icons_96, {center, center}, LV_COLOR_WHITE);
     return;
   }
   switch (view.phase) {
@@ -257,14 +264,17 @@ void WatchFaceKids::DrawClock(const lv_area_t* clip) const {
   Box(clip, screenArea, LV_COLOR_BLACK);
 
   // What is left of the routine
-  const auto left = [now](const Slice& slice) {
-    return std::max(slice.from, now);
+  const auto left = [this, now](const Slice& slice) {
+    return dial.checklist ? slice.from : std::max(slice.from, now);
+  };
+  const auto ahead = [this, now](const Slice& slice) {
+    return dial.checklist ? !slice.done : slice.to > now;
   };
   for (uint8_t i = 0; i < dial.count; i++) {
     const auto& slice = dial.slices[i];
-    if (slice.to > now) {
+    if (ahead(slice)) {
       Arc(clip, middle, dialRadius, ringWidth, left(slice), slice.to, SliceColor(slice.color));
-      if (slice.from > now) {
+      if (dial.checklist || slice.from > now) {
         const int16_t start = MinuteAngle(slice.from);
         Line(clip, OnCircle(middle, dialRadius - ringWidth, start), OnCircle(middle, dialRadius, start), 3, LV_COLOR_BLACK);
       }
@@ -274,7 +284,7 @@ void WatchFaceKids::DrawClock(const lv_area_t* clip) const {
     const int16_t angle = minute * 6;
     const bool five = minute % 5 == 0;
     const bool colored = std::any_of(dial.slices.begin(), dial.slices.begin() + dial.count, [&](const Slice& slice) {
-      return slice.to > now &&
+      return ahead(slice) &&
              static_cast<uint32_t>((angle - MinuteAngle(left(slice)) + 360) % 360) <= (slice.to - left(slice)) / secondsPerDegree;
     });
     Line(clip,
@@ -339,6 +349,9 @@ void WatchFaceKids::DrawQuestion(const lv_area_t* clip) const {
   Box(clip, screenArea, KidsStyle::cream);
   constexpr lv_point_t corner {26, 26};
   for (uint8_t i = 0; i < dial.count; i++) {
+    if (dial.checklist && dial.slices[i].done) {
+      continue;
+    }
     Arc(clip,
         corner,
         22,
@@ -347,7 +360,9 @@ void WatchFaceKids::DrawQuestion(const lv_area_t* clip) const {
         std::max(dial.slices[i].to, dial.now),
         SliceColor(dial.slices[i].color));
   }
-  Line(clip, corner, OnCircle(corner, 22, MinuteAngle(dial.now)), 2, KidsStyle::ink);
+  if (!dial.checklist) {
+    Line(clip, corner, OnCircle(corner, 22, MinuteAngle(dial.now)), 2, KidsStyle::ink);
+  }
 
   Icon(clip, view.askIcon, kids_icons_96, {98, 66}, KidsStyle::ink);
   Icon(clip, KidsStyle::iconQuestion, kids_icons_96, {184, 66}, LV_COLOR_MAKE(0x6b, 0x6b, 0x70));
@@ -397,9 +412,32 @@ void WatchFaceKids::DrawEnd(const lv_area_t* clip) const {
   }
 }
 
-void WatchFaceKids::ShowCheck() {
-  praise = Praise::Check;
+void WatchFaceKids::Show(Praise next, uint32_t milliseconds) {
+  praise = next;
   praiseStart = lv_tick_get();
+  praiseLength = milliseconds;
+}
+
+void WatchFaceKids::Celebrate() {
+  const bool over = routineController.GetView().phase == Phase::Idle;
+  if (over && view.kind == Kind::Morning) {
+    ShowEnd();
+  } else if (over) {
+    ShowDone();
+  } else {
+    ShowCheck();
+  }
+}
+
+void WatchFaceKids::ShowDone() {
+  Show(Praise::Done, doneMilliseconds);
+  motorController.RunPattern(3, 60, 160);
+}
+
+void WatchFaceKids::ShowCheck() {
+  // The next question of a checklist is on the screen at once
+  const bool next = routineController.GetView().phase == Phase::Ask;
+  Show(next ? Praise::Pause : Praise::Check, next ? pauseMilliseconds : checkMilliseconds);
   motorController.RunPattern(1, 60, 0);
 }
 
@@ -408,8 +446,7 @@ void WatchFaceKids::ShowEnd() {
   stars = routineController.GetRewards().stars;
   starGoal = std::max<uint8_t>(options.starGoal, 1);
   treatIcon = options.treatIcon;
-  praise = Praise::End;
-  praiseStart = lv_tick_get();
+  Show(Praise::End, endMilliseconds);
   motorController.RunPattern(5, 60, 160);
 }
 
@@ -419,7 +456,7 @@ void WatchFaceKids::OnTap(lv_point_t point) {
   }
   const auto complete = [this](uint8_t step) {
     if (routineController.CompleteStep(step)) {
-      routineController.GetView().phase == Phase::Idle ? ShowEnd() : ShowCheck();
+      Celebrate();
     }
   };
   // What the child saw counts, not what may have changed since
@@ -428,15 +465,22 @@ void WatchFaceKids::OnTap(lv_point_t point) {
       routineController.SkipSunrise();
       break;
     case Phase::Run:
-      if (view.active) {
+      if (view.kind == Kind::Checklist) {
+        if (routineController.OpenChecklist()) {
+          Show(Praise::Pause, pauseMilliseconds);
+        }
+      } else if (view.active) {
         complete(view.step);
       }
       break;
     case Phase::Ask:
       if (Contains(yesButton, point) && routineController.Answer(true)) {
-        routineController.GetView().phase == Phase::Idle ? ShowEnd() : ShowCheck();
+        Celebrate();
       } else if (Contains(notYetButton, point) && routineController.Answer(false)) {
         motorController.RunPattern(1, 60, 0);
+        if (view.kind == Kind::Checklist) {
+          Show(Praise::Pause, pauseMilliseconds);
+        }
       }
       break;
     case Phase::Late: {

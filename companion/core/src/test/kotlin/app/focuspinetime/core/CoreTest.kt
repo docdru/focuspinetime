@@ -32,7 +32,7 @@ private class FakeWatch(
 
     override suspend fun status(): ByteArray {
         onStatus(++reads)
-        return ByteBuffer.allocate(13).order(ByteOrder.LITTLE_ENDIAN).put(2).put(plan[3]).put(plan, 4, 4)
+        return ByteBuffer.allocate(13).order(ByteOrder.LITTLE_ENDIAN).put(3).put(plan[3]).put(plan, 4, 4)
             .put((results.size / 10).toByte()).putShort(stars.toShort()).putShort(streak.toShort()).putShort(9).array()
     }
 
@@ -41,9 +41,10 @@ private class FakeWatch(
     /** The running routine: date, wake time and what is done. */
     var date = 0
     var done = 0L
+    var kind: Byte = 0
 
     override suspend fun progress(): ByteArray = ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN)
-        .putShort(date.toShort()).putShort(420).putInt(done.toInt()).put(-1).put(0).array()
+        .putShort(date.toShort()).putShort(420).putInt(done.toInt()).put(-1).put(kind).array()
 
     override suspend fun time(bytes: ByteArray) {
         time = bytes
@@ -155,6 +156,10 @@ class CoreTest {
         assertEquals("t", taps)
         assertEquals(0x1011L, watch.done)
         assertEquals(listOf(1L, 0x1011L), reports)
+        // The evening is not the server's business
+        watch.kind = 2
+        runBlocking { Exchange.shareTaps(watch) { p -> assertEquals(Progress(0, 0, 0, 0xFF, false), p); Tapped(0, "t") } }
+        watch.kind = 0
         // No routine runs: nothing to write
         watch.date = 0
         watch.done = 0

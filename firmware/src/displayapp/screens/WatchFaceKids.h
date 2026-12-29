@@ -37,8 +37,15 @@ namespace Pinetime {
         void Draw(const lv_area_t* clip) const;
 
       private:
+        /** Pause: only so that a double tap doesn't answer the next question of a checklist. */
+        enum class Praise : uint8_t { None, Pause, Check, Done, End };
+
         void ShowEnd();
         void ShowCheck();
+        void ShowDone();
+        void Show(Praise next, uint32_t milliseconds);
+        /** After a tap that completed something. */
+        void Celebrate();
 
         void DrawClock(const lv_area_t* clip) const;
         void DrawSunrise(const lv_area_t* clip) const;
@@ -56,10 +63,10 @@ namespace Pinetime {
         Controllers::Routine::Dial dial;
         uint32_t tenSeconds = UINT32_MAX; // of the day
 
-        // A check mark after a tap, or the star or goodbye at the end, for a moment
-        enum class Praise : uint8_t { None, Check, End };
+        // A check mark after a tap, or what comes at the end, for a moment
         Praise praise = Praise::None;
         uint32_t praiseStart = 0;
+        uint32_t praiseLength = 0;
         uint16_t stars = 0;
         uint8_t starGoal = 1;
         uint8_t treatIcon = 0;

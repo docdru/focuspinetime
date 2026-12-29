@@ -56,7 +56,8 @@ object Exchange {
      */
     suspend fun shareTaps(watch: WatchLink, report: suspend (Progress) -> Tapped): String {
         repeat(ROUNDS) {
-            val here = Protocol.decodeProgress(watch.progress()) ?: throw WrongFirmwareException()
+            var here = Protocol.decodeProgress(watch.progress()) ?: throw WrongFirmwareException()
+            if (here.extra) here = Progress(0, 0, 0, 0xFF, here.charging) // the server only wants to know about the morning
             val all = report(here)
             if (here.date == 0 || all.done and here.done.inv() == 0L) return all.taps
             watch.command(Protocol.setDone(here, all.done))

@@ -9,6 +9,7 @@ server's admin page and kept up to date by an Android phone or tablet nearby.
 | ![Routine](docs/screens/step.png) | The steps ahead are a ring around the clock, each at its real minutes. The picture beside the hands is the step to do now. A tap marks it as done. |
 | ![Question](docs/screens/question.png) | The watch asks: is it done? Yes, or "not yet, ask me again". |
 | ![Late](docs/screens/late.png) | After leave time it counts the minutes and shows the steps still open. The door ends the routine. |
+| ![Checklist](docs/screens/checklist.png) | Other times of the day can have routines too, such as the evening, and checklists such as packing the school bag. A checklist is a ring with one part for each thing. A tap goes through what is still missing, in any order. |
 | ![Star](docs/screens/star.png) | Out of the door in time earns a star, and enough stars a treat. |
 | ![Clock](docs/screens/clock.png) | Otherwise it's just a clock to learn the time on. |
 | ![Parent gate](docs/screens/gate.png) | There is nothing else: no other apps, no notifications, no menus. Settings are behind a sum: hold the button for a second. Sleep locks the watch again. |

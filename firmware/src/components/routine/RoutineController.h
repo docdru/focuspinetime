@@ -30,6 +30,7 @@ namespace Pinetime {
       bool SkipSunrise();
       bool CompleteStep(uint8_t index);
       bool Answer(bool yes);
+      bool OpenChecklist();
       /** What was tapped on the tablet. */
       void MarkDone(const Routine::Progress& progress);
 

@@ -111,7 +111,7 @@ std::array<uint8_t, RoutineService::progressSize> RoutineService::Progress() con
           static_cast<uint8_t>(p.done >> 16),
           static_cast<uint8_t>(p.done >> 24),
           p.asking,
-          static_cast<uint8_t>(batteryController.IsPowerPresent() ? 1 : 0)};
+          static_cast<uint8_t>((batteryController.IsPowerPresent() ? 1 : 0) | static_cast<uint8_t>(p.kind) << 1)};
 }
 
 void RoutineService::NotifyProgress([[maybe_unused]] uint16_t connectionHandle) {

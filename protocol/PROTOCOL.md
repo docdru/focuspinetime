@@ -1,16 +1,16 @@
-# Watch protocol, version 2
+# Watch protocol, version 3
 
 The server does the planning and a phone nearby hands over finished timelines.
 The watch plays them and works without the phone.
 All numbers are little endian. Dates are days since 1970-01-01, times are minutes after local midnight.
 
-## Plan (to the watch, at most 1536 bytes)
+## Plan (to the watch, at most 2560 bytes)
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 2 | `FP` |
-| 2 | 1 | format version, 2 |
-| 3 | 1 | number of entries, 0 to 28 |
+| 2 | 1 | format version, 3 |
+| 3 | 1 | number of entries, 0 to 56 |
 | 4 | 4 | plan id, chosen by the server; lets it check which plan the watch has |
 | 8 | 1 | flags: bit 0 = reminders spread evenly instead of closer together towards the end of a step |
 | 9 | 1 | minutes of sunrise after wake time, 0 to 60 |
@@ -32,11 +32,18 @@ An entry is one routine on one day:
 | 2 | leave time |
 | 1 | number of steps, 1 to 12 |
 | 1 | number of questions, 0 to 8 |
+| 1 | kind: 0 morning, 1 other routine, 2 checklist |
+| 1 | checklist: a reminder every so many minutes until all is done, 0 to 120 (0 = never) |
 | 5 × steps | icon id ([icons.json](icons.json)), color 0 to 7, minutes 1 to 120, reminders 0 to 6, minutes until "is it done?" 0 to 120 (0 = never) |
 | 3 × questions | icon id (1), time (2) between wake and leave time |
 
 The steps lie back to back and the last one ends at leave time. What would begin before wake time is cut off. The
 last step is the way out of the door: completing it ends the routine.
+A *morning* begins with the sunrise and earns a star. An *other routine* has neither, otherwise it is the same.
+
+A *checklist* is there from wake time to leave time. Its steps can be done in any order and it ends when all of them are
+done, or at leave time. It has no questions, and minutes, reminders and "is it done?" of its steps mean nothing.
+
 Entries are in time order, don't overlap, and end before midnight.
 The watch rejects a plan that breaks any rule and keeps the old one.
 
@@ -44,14 +51,14 @@ Colors, in order: `B79CF0` `F59A4A` `6DB3F2` `8BD16A` `4CC9B0` `F2766B` `F48FB1`
 
 ## Results (from the watch)
 
-The last 16 routines, oldest first, 10 bytes each:
+The last 16 routines, oldest first, 10 bytes each. Mornings are kept longer than the others:
 
 | Size | Field |
 |---|---|
 | 2 | date |
 | 2 | wake time |
 | 1 | number of steps |
-| 1 | flags: bit 0 = star (out of the door by leave time), bit 1 = finished |
+| 1 | flags: bit 0 = star (out of the door by leave time), bit 1 = finished, bit 2 = not a morning |
 | 2 | done steps, bit 0 = first step |
 | 2 | finished at, `0xFFFF` = not finished |
 
@@ -67,7 +74,7 @@ with the six-digit code shown on the watch.
 | `7a1c0001-…` | write with response | a command, see below |
 | `7a1c0002-…` | read | version (1), number of entries (1), plan id (4), number of results (1), stars (2), streak (2), best streak (2) |
 | `7a1c0003-…` | read | results |
-| `7a1c0004-…` | read, notify | the running routine: date (2), wake time (2), done (4), being asked (1), 1 = on the charger (1) |
+| `7a1c0004-…` | read, notify | the running routine: date (2), wake time (2), done (4), being asked (1), flags (1): bit 0 = on the charger, bits 1 and 2 = kind |
 
 | Command | Bytes after the command byte |
 |---|---|

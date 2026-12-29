@@ -5,7 +5,7 @@ using namespace Pinetime::Controllers::Routine;
 
 namespace {
   constexpr size_t headerSize = 16;
-  constexpr size_t entryHeaderSize = 8;
+  constexpr size_t entryHeaderSize = 10;
   constexpr size_t stepSize = 5;
   constexpr size_t questionSize = 3;
   constexpr size_t checksumSize = 4;
@@ -76,7 +76,13 @@ PlanError Engine::Validate(const uint8_t* data, size_t size) {
     const uint16_t leave = Read16(data + offset + 4);
     const uint8_t stepCount = data[offset + 6];
     const uint8_t questionCount = data[offset + 7];
+    const uint8_t kind = data[offset + 8];
+    const uint8_t remindEvery = data[offset + 9];
     offset += entryHeaderSize;
+    if (kind > static_cast<uint8_t>(Kind::Checklist) || remindEvery > maxStepMinutes ||
+        (kind == static_cast<uint8_t>(Kind::Checklist) && questionCount > 0)) {
+      return PlanError::Entry;
+    }
     if (wake >= leave || leave >= minutesPerDay || !Between(stepCount, 1, maxSteps) || questionCount > maxQuestions) {
       return PlanError::Entry;
     }
@@ -128,7 +134,7 @@ Options Engine::GetOptions() const {
 
 Entry Engine::ReadEntry(size_t& offset) const {
   const uint8_t* p = plan.data() + offset;
-  const Entry entry {Read16(p), Read16(p + 2), Read16(p + 4), p[6], p[7], offset + entryHeaderSize};
+  const Entry entry {Read16(p), Read16(p + 2), Read16(p + 4), p[6], p[7], static_cast<Kind>(p[8]), p[9], offset + entryHeaderSize};
   offset = entry.offset + entry.stepCount * stepSize + entry.questionCount * questionSize;
   return entry;
 }
@@ -165,7 +171,23 @@ uint8_t Engine::CurrentStep(const Entry& entry, uint32_t second) const {
 }
 
 uint32_t Engine::SunriseEnd(const Entry& entry) const {
+  if (entry.kind != Kind::Morning) {
+    return entry.wake * 60;
+  }
   return std::min<uint32_t>((entry.wake + GetOptions().sceneMinutes) * 60, StepSpan(entry, 0).from);
+}
+
+uint32_t Engine::EndMinute(const Entry& entry) const {
+  return entry.leave + (entry.kind == Kind::Checklist ? 0 : GetOptions().lateMinutes);
+}
+
+uint8_t Engine::NextOpen(const Entry& entry, uint8_t from) const {
+  for (uint8_t i = from; i < entry.stepCount; i++) {
+    if (!(BelongsTo(entry) && IsDone(i))) {
+      return i;
+    }
+  }
+  return none;
 }
 
 const Record* Engine::FindRecord(uint16_t date, uint16_t wake) const {
@@ -179,12 +201,11 @@ const Record* Engine::FindRecord(uint16_t date, uint16_t wake) const {
 
 std::optional<Entry> Engine::RunningEntry(Moment now) const {
   const uint32_t minute = now.second / 60;
-  const uint8_t lateMinutes = GetOptions().lateMinutes;
   std::optional<Entry> found;
   size_t offset = headerSize;
   for (uint8_t i = 0; i < EntryCount(); i++) {
     const Entry entry = ReadEntry(offset);
-    if (entry.date == now.date && minute >= entry.wake && minute < entry.leave + lateMinutes &&
+    if (entry.date == now.date && minute >= entry.wake && minute < EndMinute(entry) &&
         FindRecord(entry.date, entry.wake) == nullptr) {
       found = entry; // the late time of a routine gives way to the next routine
     }
@@ -251,7 +272,12 @@ uint32_t Engine::AskAt(const Entry& entry, uint8_t item) const {
 
 void Engine::AddRecord(const Record& record) {
   if (recordCount == records.size()) {
-    std::move(records.begin() + 1, records.end(), records.begin());
+    // The mornings count for the stars, so they stay longer
+    const auto extra = std::find_if(records.begin(), records.end(), [](const Record& r) {
+      return (r.flags & Record::flagExtra) != 0;
+    });
+    const auto oldest = extra == records.end() ? records.begin() : extra;
+    std::move(oldest + 1, records.end(), oldest);
     recordCount--;
   }
   records[recordCount++] = record;
@@ -270,9 +296,10 @@ void Engine::CloseMissed(Moment now) {
     }
     const auto running = RunningEntry(now);
     const bool replaced = running && running->wake != entry.wake;
-    const bool over = now.date == entry.date && now.second / 60 >= static_cast<uint32_t>(entry.leave + GetOptions().lateMinutes);
+    const bool over = now.date == entry.date && now.second / 60 >= EndMinute(entry);
     if (now.date > entry.date || over || replaced) {
-      AddRecord({entry.date, entry.wake, entry.stepCount, 0, doneSteps, Record::notFinished});
+      const uint8_t flags = entry.kind == Kind::Morning ? 0 : Record::flagExtra;
+      AddRecord({entry.date, entry.wake, entry.stepCount, flags, doneSteps, Record::notFinished});
       progressDate = 0;
       asking = none;
     }
@@ -308,6 +335,9 @@ Event Engine::Tick(Moment now) {
   const auto every = [&](uint32_t start, uint32_t interval) {
     return now.second >= start && (due(start) || (now.second - start) / interval != (std::max(previous->second, start) - start) / interval);
   };
+  if (entry->kind == Kind::Checklist) {
+    return entry->remindEvery > 0 && every(entry->wake * 60, entry->remindEvery * 60) ? Event::Reminder : Event::None;
+  }
   const auto phase = PhaseAt(*entry, now.second);
   if (phase == Phase::Wake) {
     return every(entry->wake * 60, wakeSignalSeconds) ? Event::Wake : Event::None;
@@ -375,7 +405,7 @@ bool Engine::CompleteStep(Moment now, uint8_t index) {
   if (asking == index) {
     asking = none;
   }
-  if (index == entry->stepCount - 1) {
+  if (entry->kind == Kind::Checklist ? NextOpen(*entry, 0) == none : index == entry->stepCount - 1) {
     Finish(*entry, now);
   }
   return true;
@@ -387,6 +417,14 @@ bool Engine::Answer(Moment now, bool yes) {
     return false;
   }
   const uint8_t item = asking;
+  if (entry->kind == Kind::Checklist) {
+    const uint8_t next = NextOpen(*entry, item + 1);
+    if (yes) {
+      CompleteStep(now, item);
+    }
+    asking = next; // none if this was the end, also when it is finished
+    return true;
+  }
   if (yes && item < maxSteps) {
     return CompleteStep(now, item);
   }
@@ -397,6 +435,15 @@ bool Engine::Answer(Moment now, bool yes) {
   } else if (askCount[item] < options.maxRepeats) {
     askAgain[item] = now.second + options.repeatMinutes * 60;
   }
+  return true;
+}
+
+bool Engine::OpenChecklist(Moment now) {
+  const auto entry = RunningEntry(now);
+  if (!entry || !BelongsTo(*entry) || entry->kind != Kind::Checklist || asking != none) {
+    return false;
+  }
+  asking = NextOpen(*entry, 0);
   return true;
 }
 
@@ -430,17 +477,24 @@ Progress Engine::GetProgress(Moment now) const {
   if (!entry || !BelongsTo(*entry)) {
     return {};
   }
-  return {entry->date, entry->wake, doneSteps | (static_cast<uint32_t>(doneQuestions) << maxSteps), asking};
+  return {entry->date, entry->wake, doneSteps | (static_cast<uint32_t>(doneQuestions) << maxSteps), asking, entry->kind};
 }
 
 void Engine::Finish(const Entry& entry, Moment now) {
-  const bool star = now.second <= entry.leave * 60U;
+  const bool morning = entry.kind == Kind::Morning;
+  const bool star = morning && now.second <= entry.leave * 60U;
   AddRecord({entry.date,
              entry.wake,
              entry.stepCount,
-             static_cast<uint8_t>(Record::flagFinished | (star ? Record::flagStar : 0)),
+             static_cast<uint8_t>(Record::flagFinished | (star ? Record::flagStar : 0) | (morning ? 0 : Record::flagExtra)),
              doneSteps,
              static_cast<uint16_t>(now.second / 60)});
+  progressDate = 0;
+  asking = none;
+  wasRunning = false;
+  if (!morning) {
+    return;
+  }
   if (!star) {
     rewards.streak = 0;
   } else if (rewards.lastStarDate != entry.date) { // one star a day
@@ -451,9 +505,6 @@ void Engine::Finish(const Entry& entry, Moment now) {
     rewards.lastStarDate = entry.date;
   }
   rewards.lastRoutineDate = entry.date;
-  progressDate = 0;
-  asking = none;
-  wasRunning = false;
 }
 
 void Engine::SetStars(uint16_t stars, bool clearStreak) {
@@ -467,6 +518,19 @@ Dial Engine::GetDial(Moment now) const {
   Dial dial;
   const auto entry = RunningEntry(now);
   if (!entry) {
+    return dial;
+  }
+  if (entry->kind == Kind::Checklist) {
+    dial.checklist = true;
+    dial.leave = hour;
+    for (uint8_t i = 0; i < entry->stepCount; i++) {
+      const Step step = ReadStep(*entry, i);
+      dial.slices[dial.count++] = {hour * i / entry->stepCount,
+                                   hour * (i + 1) / entry->stepCount,
+                                   step.color,
+                                   step.icon,
+                                   BelongsTo(*entry) && IsDone(i)};
+    }
     return dial;
   }
   dial.leave = entry->leave * 60;
@@ -489,7 +553,7 @@ Dial Engine::GetDial(Moment now) const {
 View Engine::GetView(Moment now) const {
   View view;
   for (size_t i = 0; i < recordCount; i++) {
-    if (records[i].date == now.date) {
+    if (records[i].date == now.date && (records[i].flags & Record::flagExtra) == 0) {
       view.finishedToday = (records[i].flags & Record::flagFinished) != 0;
       view.starToday = (records[i].flags & Record::flagStar) != 0;
     }
@@ -500,6 +564,7 @@ View Engine::GetView(Moment now) const {
   }
   const bool started = BelongsTo(*entry);
   view.phase = PhaseAt(*entry, now.second);
+  view.kind = entry->kind;
   switch (view.phase) {
     case Phase::Wake: {
       const uint32_t wake = entry->wake * 60;
@@ -507,7 +572,7 @@ View Engine::GetView(Moment now) const {
       break;
     }
     case Phase::Run: {
-      const uint8_t current = CurrentStep(*entry, now.second);
+      const uint8_t current = entry->kind == Kind::Checklist ? NextOpen(*entry, 0) : CurrentStep(*entry, now.second);
       view.step = current == none ? 0 : current;
       const Step step = ReadStep(*entry, view.step);
       view.icon = step.icon;

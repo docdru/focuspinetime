@@ -11,9 +11,9 @@
 namespace Pinetime {
   namespace Controllers {
     namespace Routine {
-      static constexpr uint8_t formatVersion = 2;
-      static constexpr size_t maxPlanSize = 1536;
-      static constexpr uint8_t maxEntries = 28;
+      static constexpr uint8_t formatVersion = 3;
+      static constexpr size_t maxPlanSize = 2560;
+      static constexpr uint8_t maxEntries = 56;
       static constexpr uint8_t maxSteps = 12;
       static constexpr uint8_t maxQuestions = 8;
       static constexpr uint8_t maxStepMinutes = 120;
@@ -45,13 +45,21 @@ namespace Pinetime {
         uint16_t at; // minutes after midnight
       };
 
+      enum class Kind : uint8_t {
+        Morning,  // begins with a sunrise, and being out of the door in time earns a star
+        Routine,  // the same for another time of the day, without sunrise and star
+        Checklist // things to do in any order between wake and leave time; the minutes of its steps mean nothing
+      };
+
       struct Entry {
         uint16_t date;
         uint16_t wake;  // minutes after midnight
         uint16_t leave; // minutes after midnight
         uint8_t stepCount;
         uint8_t questionCount;
-        size_t offset; // of the first step
+        Kind kind;
+        uint8_t remindEvery; // minutes, for a checklist, 0 = never
+        size_t offset;       // of the first step
       };
 
       /** The parents' settings for all routines. */
@@ -75,9 +83,10 @@ namespace Pinetime {
       struct View {
         static constexpr uint8_t maxOpen = 3;
         Phase phase = Phase::Idle;
+        Kind kind = Kind::Morning;
         // Wake: 0 to 255, how far the sun has risen
         uint8_t sunrise = 0;
-        // Run: the step whose time it is, or the first one, faded, before it begins
+        // Run: the step whose time it is, or the first one, faded, before it begins. Checklist: the first open one
         uint8_t step = 0;
         uint8_t icon = 0;
         uint8_t color = 0;
@@ -90,7 +99,7 @@ namespace Pinetime {
         uint8_t openCount = 0;
         std::array<uint8_t, maxOpen> openSteps {};
         std::array<uint8_t, maxOpen> openIcons {};
-        // The last routine that ended today
+        // The morning that ended today
         bool finishedToday = false;
         bool starToday = false;
         bool operator==(const View&) const = default;
@@ -106,13 +115,15 @@ namespace Pinetime {
         bool operator==(const Slice&) const = default;
       };
 
-      /** The routine on the clock face: at most the last hour before leave time, so that nothing overlaps. */
+      /** The routine on the clock face: at most the last hour before leave time, so that nothing overlaps.
+       *  A checklist has equal parts of a whole hour instead, which say nothing about the time. */
       struct Dial {
         std::array<Slice, maxSteps + 1> slices {};
         uint8_t count = 0;
         uint32_t begin = 0;
         uint32_t now = 0;
         uint32_t leave = 0;
+        bool checklist = false;
         bool operator==(const Dial&) const = default;
       };
 
@@ -127,6 +138,7 @@ namespace Pinetime {
       struct Record {
         static constexpr uint8_t flagStar = 1;
         static constexpr uint8_t flagFinished = 2;
+        static constexpr uint8_t flagExtra = 4; // not a morning
         static constexpr uint16_t notFinished = 0xffff;
         uint16_t date;
         uint16_t wake;
@@ -143,6 +155,7 @@ namespace Pinetime {
         uint16_t wake = 0;
         uint32_t done = 0;          // bit 0 = first step, bit maxSteps = first question
         uint8_t asking = notAsking; // number of the bit it is about
+        Kind kind = Kind::Morning;
         bool operator==(const Progress&) const = default;
       };
 
@@ -173,9 +186,11 @@ namespace Pinetime {
 
         // What the child can do. @return false if there is nothing to do it to
         bool SkipSunrise(Moment now);
-        /** The last step is going out of the door: it ends the routine. */
+        /** The last step is going out of the door: it ends the routine. A checklist ends when all is done. */
         bool CompleteStep(Moment now, uint8_t index);
         bool Answer(Moment now, bool yes);
+        /** Goes through the open things of a checklist, one question after the other. "Not yet" leaves one for later. */
+        bool OpenChecklist(Moment now);
         /** What was tapped on another device. @param progress asking is ignored; ignored entirely if this routine doesn't run */
         bool MarkDone(Moment now, const Progress& progress);
         Progress GetProgress(Moment now) const;
@@ -217,6 +232,8 @@ namespace Pinetime {
         Question ReadQuestion(const Entry& entry, uint8_t index) const;
         Span StepSpan(const Entry& entry, uint8_t index) const;
         uint8_t CurrentStep(const Entry& entry, uint32_t second) const; // none before the first step
+        uint8_t NextOpen(const Entry& entry, uint8_t from) const; // none if all from there on are done
+        uint32_t EndMinute(const Entry& entry) const;
         uint32_t SunriseEnd(const Entry& entry) const;
         std::optional<Entry> RunningEntry(Moment now) const;
         const Record* FindRecord(uint16_t date, uint16_t wake) const;

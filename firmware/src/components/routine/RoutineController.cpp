@@ -135,6 +135,12 @@ bool RoutineController::Answer(bool yes) {
   return changed;
 }
 
+bool RoutineController::OpenChecklist() {
+  const auto now = Now();
+  Lock lock(mutex);
+  return engine.OpenChecklist(now);
+}
+
 void RoutineController::MarkDone(const Routine::Progress& progress) {
   const auto now = Now();
   Lock lock(mutex);

@@ -156,10 +156,22 @@ class Bridge(private val context: Context, private val store: Store) {
                 installs.tryReceive() // from before
                 val installed = Firmware.versionOf(gatt.read(DeviceInfo.SERVICE, DeviceInfo.SOFTWARE))
                 currentSoftware.update { it.copy(connected = true, installed = installed) }
-                whileConnected(server, gatt) {
-                    fresh = false
-                    pause.reset()
-                    problem = null
+                try {
+                    whileConnected(server, gatt) {
+                        fresh = false
+                        pause.reset()
+                        problem = null
+                    }
+                } catch (e: WrongFirmwareException) {
+                    if (!currentSoftware.value.outdated) throw e
+                    current.value = Status(Phase.WORKING, Problem.Watch.WRONG_FIRMWARE)
+                    while (true) { // until the parent installs the new one, which this app understands
+                        select<Unit> {
+                            installs.onReceive { }
+                            gatt.taps.onReceiveCatching { if (it.isClosed) throw GattException(Gatt.LINK_LOST) }
+                        }
+                        install(gatt)
+                    }
                 }
             } catch (e: GattException) {
                 if (e.status != Gatt.LINK_LOST) {
@@ -238,7 +250,7 @@ class Bridge(private val context: Context, private val store: Store) {
         val running = Protocol.decodeProgress(gatt.progress())
         val battery = gatt.read(DeviceInfo.BATTERY_SERVICE, DeviceInfo.BATTERY_LEVEL).firstOrNull()?.toInt() ?: 0
         val obstacle = when {
-            running == null || running.date != 0 -> Software.Problem.ROUTINE_RUNS
+            running != null && running.date != 0 && !running.checklist -> Software.Problem.ROUTINE_RUNS
             battery < MIN_BATTERY && !running.charging -> Software.Problem.BATTERY_LOW
             else -> null
         }

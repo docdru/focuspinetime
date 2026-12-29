@@ -272,7 +272,7 @@ uint32_t Engine::AskAt(const Entry& entry, uint8_t item) const {
 
 void Engine::AddRecord(const Record& record) {
   if (recordCount == records.size()) {
-    // The mornings count for the stars, so they stay longer
+    // The mornings count for the streak, so they stay longer
     const auto extra = std::find_if(records.begin(), records.end(), [](const Record& r) {
       return (r.flags & Record::flagExtra) != 0;
     });
@@ -482,7 +482,7 @@ Progress Engine::GetProgress(Moment now) const {
 
 void Engine::Finish(const Entry& entry, Moment now) {
   const bool morning = entry.kind == Kind::Morning;
-  const bool star = morning && now.second <= entry.leave * 60U;
+  const bool star = now.second <= entry.leave * 60U;
   AddRecord({entry.date,
              entry.wake,
              entry.stepCount,
@@ -492,12 +492,13 @@ void Engine::Finish(const Entry& entry, Moment now) {
   progressDate = 0;
   asking = none;
   wasRunning = false;
-  if (!morning) {
+  if (!morning) { // the streak is about the mornings
+    rewards.stars += star ? 1 : 0;
     return;
   }
   if (!star) {
     rewards.streak = 0;
-  } else if (rewards.lastStarDate != entry.date) { // one star a day
+  } else if (rewards.lastStarDate != entry.date) { // one a day for the morning
     const bool goesOn = rewards.lastRoutineDate != 0 && rewards.lastStarDate == rewards.lastRoutineDate;
     rewards.streak = goesOn ? rewards.streak + 1 : 1;
     rewards.bestStreak = std::max(rewards.streak, rewards.bestStreak);
@@ -553,9 +554,13 @@ Dial Engine::GetDial(Moment now) const {
 View Engine::GetView(Moment now) const {
   View view;
   for (size_t i = 0; i < recordCount; i++) {
-    if (records[i].date == now.date && (records[i].flags & Record::flagExtra) == 0) {
+    if (records[i].date != now.date) {
+      continue;
+    }
+    view.lastStar = (records[i].flags & Record::flagStar) != 0;
+    view.starToday = view.starToday || view.lastStar;
+    if ((records[i].flags & Record::flagExtra) == 0) {
       view.finishedToday = (records[i].flags & Record::flagFinished) != 0;
-      view.starToday = (records[i].flags & Record::flagStar) != 0;
     }
   }
   const auto entry = RunningEntry(now);

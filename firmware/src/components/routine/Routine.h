@@ -47,8 +47,8 @@ namespace Pinetime {
 
       enum class Kind : uint8_t {
         Morning,  // begins with a sunrise, and being out of the door in time earns a star
-        Routine,  // the same for another time of the day, without sunrise and star
-        Checklist // things to do in any order between wake and leave time; the minutes of its steps mean nothing
+        Routine,  // the same for another time of the day, without sunrise
+        Checklist // things to do in any order between wake and leave time, for a star too; the minutes of its steps mean nothing
       };
 
       struct Entry {
@@ -99,9 +99,9 @@ namespace Pinetime {
         uint8_t openCount = 0;
         std::array<uint8_t, maxOpen> openSteps {};
         std::array<uint8_t, maxOpen> openIcons {};
-        // The morning that ended today
-        bool finishedToday = false;
-        bool starToday = false;
+        bool finishedToday = false; // the morning
+        bool starToday = false;     // for anything
+        bool lastStar = false;      // for the last one that ended today
         bool operator==(const View&) const = default;
       };
 

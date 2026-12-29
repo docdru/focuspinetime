@@ -374,10 +374,11 @@ namespace {
     CHECK(e.Answer(At(17, 1), true) && e.GetView(At(17, 1)).askIcon == 17);
     CHECK(e.Answer(At(17, 1), true));
     v = e.GetView(At(17, 1));
-    CHECK(v.phase == Phase::Idle && !v.finishedToday && e.GetRewards().stars == 0);
+    CHECK(v.phase == Phase::Idle && !v.finishedToday && v.lastStar && v.starToday);
+    CHECK(e.GetRewards().stars == 1 && e.GetRewards().streak == 0);
     Expect(Run(e, At(17, 1, 1), At(19, 9)), "");
     uint8_t r[recordSize];
-    CHECK(e.SaveRecords(r) == recordSize && r[5] == 6 && r[6] == 7);
+    CHECK(e.SaveRecords(r) == recordSize && r[5] == 7 && r[6] == 7);
   }
 
   void AnUnfinishedChecklistJustEnds() {
@@ -386,10 +387,10 @@ namespace {
     e.OpenChecklist(At(17, 59, 59));
     e.Answer(At(17, 59, 59), true);
     Expect(Run(e, At(18, 0), At(18, 30)), "");
-    CHECK(e.GetView(At(18, 0)).phase == Phase::Idle && e.RecordCount() == 1);
+    CHECK(e.GetView(At(18, 0)).phase == Phase::Idle && e.RecordCount() == 1 && e.GetRewards().stars == 0);
   }
 
-  void AnEveningWithoutSunriseAndStar() {
+  void AnEveningWithoutSunrise() {
     auto e = Afternoon();
     e.Tick(At(7, 0));
     e.CompleteStep(At(7, 0), 0);
@@ -400,7 +401,14 @@ namespace {
     CHECK(e.CompleteStep(At(19, 32), 2));
     const auto v = e.GetView(At(19, 32));
     // Late, but the morning's star and streak stay
-    CHECK(v.phase == Phase::Idle && v.starToday && e.GetRewards().stars == 1 && e.GetRewards().streak == 1);
+    CHECK(v.phase == Phase::Idle && v.starToday && !v.lastStar && e.GetRewards().stars == 1 && e.GetRewards().streak == 1);
+    // In time it earns one of its own, and the streak still only counts mornings
+    e = Afternoon();
+    e.Tick(At(7, 0));
+    e.CompleteStep(At(7, 0), 0);
+    e.Tick(At(19, 30));
+    CHECK(e.CompleteStep(At(19, 30), 2) && e.GetView(At(19, 30)).lastStar);
+    CHECK(e.GetRewards().stars == 2 && e.GetRewards().streak == 1);
   }
 
   void MorningsAreKeptLongest() {
@@ -478,7 +486,7 @@ int main(int, char** argv) {
   ATapElsewhereAnswersTheQuestion();
   AChecklistInAnyOrder();
   AnUnfinishedChecklistJustEnds();
-  AnEveningWithoutSunriseAndStar();
+  AnEveningWithoutSunrise();
   MorningsAreKeptLongest();
   ClockChanges();
   StreaksCountRoutineDays();

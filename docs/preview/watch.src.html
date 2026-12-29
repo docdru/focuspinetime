@@ -84,11 +84,11 @@ function second(){const ph=phase(),i=current(),s=P.steps[i];
  if(j!=null){asking=j;count[j]++;again[j]=0;buzz(asks[j].name+'? The check mark means yes, the clock means "not yet, ask me again".')}}
 function begin(t){now=t;done=asks.map(()=>false);P.done=done;count=asks.map((q,j)=>q.at&&q.at<t?P.max:0);again=asks.map(()=>0);asking=-1;skipped=over=flash=null;screen='';say(t<P.wake?'Before the routine it is just a clock.':'');draw()}
 function go(to){to=Math.min(LATEST,to);if(to<now)return begin(to);while(now<to){now++;const was=asking;second();if(asking>=0&&was<0&&!playing)break}
- if(now>=closeAt&&!over)say(P.list?'The time is over, and the clock is just a clock again.':`Twenty minutes after ${P.morning?'leave time the routine closes without a star':'its end the routine closes'}.`);if(now>=LATEST)playing=false;draw()}
+ if(now>=closeAt&&!over)say(P.list?'The time is over without a star, and the clock is just a clock again.':`Twenty minutes after ${P.morning?'leave time the routine closes without a star':'its end the routine closes'}.`);if(now>=LATEST)playing=false;draw()}
 function show(o,ms,after){flash=o;draw();setTimeout(()=>{if(flash==o){flash=null;after&&after();draw()}},ms)}
-function finish(){asking=-1;if(!P.morning){over='ok';buzz('All done. Only the morning earns a star.');return show({},3000,()=>{over='ok-over'})}
+function finish(){asking=-1;if(!P.morning&&now>P.leave){over='ok';buzz('All done, but too late for a star.');return show({},3000,()=>{over='ok-over'})}
  const star=now<=P.leave;asking=-1;over=star?'star':'bye';if(star)stars++;
- buzz(star?stars%P.goal?'Out of the door in time: a star.':'The fifth star: time for the treat.':'Out of the door, but after leave time: no star today.');show({},8000,()=>{over+='-over'})}
+ buzz(star?stars%P.goal?(P.morning?'Out of the door in time: a star.':'Done in time: a star of its own.'):'The fifth star: time for the treat.':'Out of the door, but after leave time: no star today.');show({},8000,()=>{over+='-over'})}
 function yes(j){done[j]=true;asking=-1;if(P.list){asking=nextOpen(j+1);if(nextOpen(0)<0)return finish();say(asking<0?'What is still open stays on the ring.':'Done, and here is the next thing.');return show({check:asking<0},asking<0?1000:300)}if(j==last)return finish();say(j>last?'Good, done.':'Done. The picture fades, and the next step begins at its own time.');show({check:true},1000)}
 function no(){if(P.list){asking=nextOpen(asking+1);return say('Not yet: it stays on the ring. Tap the clock to go through what is open.')}if(count[asking]<P.max)again[asking]=now+P.repeat;say(count[asking]<P.max?'Not yet: the watch asks again in two minutes, up to three times.':'Not yet, and that was the last time it asks.');asking=-1}
 const bg=c=>`<rect width="240" height="240" fill="${c}"/>`,box=(x,y,w,h,r,c,k)=>`<rect data-k="${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`,hot=(k,s)=>`<g data-k="${k}">${s}</g>`;

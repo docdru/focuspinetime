@@ -69,6 +69,7 @@ namespace Pinetime {
         uint32_t praiseLength = 0;
         uint16_t stars = 0;
         uint8_t starGoal = 1;
+        bool star = false; // earned by what just ended
         uint8_t treatIcon = 0;
 
         lv_obj_t* canvas;

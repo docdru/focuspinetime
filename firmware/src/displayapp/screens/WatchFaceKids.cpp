@@ -387,7 +387,7 @@ void WatchFaceKids::DrawLate(const lv_area_t* clip) const {
 }
 
 void WatchFaceKids::DrawEnd(const lv_area_t* clip) const {
-  if (!view.starToday) {
+  if (!star) {
     Box(clip, screenArea, KidsStyle::cream);
     Icon(clip, KidsStyle::iconBye, kids_icons_96, {center, center}, KidsStyle::gold);
     return;
@@ -419,8 +419,10 @@ void WatchFaceKids::Show(Praise next, uint32_t milliseconds) {
 }
 
 void WatchFaceKids::Celebrate() {
-  const bool over = routineController.GetView().phase == Phase::Idle;
-  if (over && view.kind == Kind::Morning) {
+  const auto next = routineController.GetView();
+  const bool over = next.phase == Phase::Idle;
+  star = over && next.lastStar;
+  if (over && (star || view.kind == Kind::Morning)) {
     ShowEnd();
   } else if (over) {
     ShowDone();

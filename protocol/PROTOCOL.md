@@ -39,7 +39,8 @@ An entry is one routine on one day:
 
 The steps lie back to back and the last one ends at leave time. What would begin before wake time is cut off. The
 last step is the way out of the door: completing it ends the routine.
-A *morning* begins with the sunrise and earns a star. An *other routine* has neither, otherwise it is the same.
+A *morning* begins with the sunrise. An *other routine* has none, otherwise it is the same.
+Each routine that ends by its leave time earns a star, and each checklist that is done. The streak only counts mornings.
 
 A *checklist* is there from wake time to leave time. Its steps can be done in any order and it ends when all of them are
 done, or at leave time. It has no questions, and minutes, reminders and "is it done?" of its steps mean nothing.
@@ -58,7 +59,7 @@ The last 16 routines, oldest first, 10 bytes each. Mornings are kept longer than
 | 2 | date |
 | 2 | wake time |
 | 1 | number of steps |
-| 1 | flags: bit 0 = star (out of the door by leave time), bit 1 = finished, bit 2 = not a morning |
+| 1 | flags: bit 0 = star (finished by leave time), bit 1 = finished, bit 2 = not a morning |
 | 2 | done steps, bit 0 = first step |
 | 2 | finished at, `0xFFFF` = not finished |
 

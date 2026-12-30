@@ -354,7 +354,7 @@ namespace Pinetime {
     private:
       Pinetime::Controllers::FS& fs;
 
-      static constexpr uint32_t settingsVersion = 0x000a;
+      static constexpr uint32_t settingsVersion = 0x0f01; // not a version of InfiniTime, so that its settings are not taken over
 
       struct SettingsData {
         uint32_t version = settingsVersion;
@@ -367,7 +367,7 @@ namespace Pinetime {
         WeatherFormat weatherFormat = WeatherFormat::Metric;
         Notification notificationStatus = Notification::On;
 
-        Pinetime::Applications::WatchFace watchFace = Pinetime::Applications::WatchFace::Digital;
+        Pinetime::Applications::WatchFace watchFace = Pinetime::Applications::WatchFace::Kids;
         ChimesOption chimesOption = ChimesOption::None;
 
         PineTimeStyle PTS;
@@ -376,7 +376,7 @@ namespace Pinetime {
 
         WatchFaceInfineat watchFaceInfineat;
 
-        std::bitset<5> wakeUpMode {0};
+        std::bitset<5> wakeUpMode {1 << static_cast<size_t>(WakeUpMode::RaiseWrist)};
         uint16_t shakeWakeThreshold = 150;
 
         Controllers::BrightnessController::Levels brightLevel = Controllers::BrightnessController::Levels::Medium;

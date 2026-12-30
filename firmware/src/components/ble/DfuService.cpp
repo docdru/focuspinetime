@@ -1,8 +1,6 @@
 #include "components/ble/DfuService.h"
 #include <cstring>
 #include "components/ble/BleController.h"
-#include "components/ble/NotificationManager.h"
-#include "components/settings/Settings.h"
 #include "drivers/SpiNorFlash.h"
 #include "systemtask/SystemTask.h"
 #include <nrf_log.h>
@@ -13,6 +11,12 @@ constexpr ble_uuid128_t DfuService::serviceUuid;
 constexpr ble_uuid128_t DfuService::controlPointCharacteristicUuid;
 constexpr ble_uuid128_t DfuService::revisionCharacteristicUuid;
 constexpr ble_uuid128_t DfuService::packetCharacteristicUuid;
+
+namespace {
+  // Only a phone that was paired with the code on the watch's display may install a firmware.
+  // Also in the recovery firmware, which this project doesn't build: it can't show the code, so it would need another way.
+  constexpr ble_gatt_chr_flags pairedOnly = BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN;
+}
 
 int DfuServiceCallback(uint16_t conn_handle, uint16_t attr_handle, struct ble_gatt_access_ctxt* ctxt, void* arg) {
   auto dfuService = static_cast<DfuService*>(arg);
@@ -39,14 +43,14 @@ DfuService::DfuService(Pinetime::System::SystemTask& systemTask,
                                 .uuid = &packetCharacteristicUuid.u,
                                 .access_cb = DfuServiceCallback,
                                 .arg = this,
-                                .flags = BLE_GATT_CHR_F_WRITE_NO_RSP,
+                                .flags = BLE_GATT_CHR_F_WRITE_NO_RSP | pairedOnly,
                                 .val_handle = nullptr,
                               },
                               {
                                 .uuid = &controlPointCharacteristicUuid.u,
                                 .access_cb = DfuServiceCallback,
                                 .arg = this,
-                                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_NOTIFY,
+                                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_NOTIFY | pairedOnly,
                                 .val_handle = nullptr,
                               },
                               {
@@ -80,18 +84,6 @@ void DfuService::Init() {
 }
 
 int DfuService::OnServiceData(uint16_t connectionHandle, uint16_t attributeHandle, ble_gatt_access_ctxt* context) {
-#ifndef PINETIME_IS_RECOVERY
-  if (systemTask.GetSettings().GetDfuAndFsMode() == Pinetime::Controllers::Settings::DfuAndFsMode::Disabled) {
-    Pinetime::Controllers::NotificationManager::Notification notif;
-    memcpy(notif.message.data(), denyAlert, denyAlertLength);
-    notif.size = denyAlertLength;
-    notif.category = Pinetime::Controllers::NotificationManager::Categories::SimpleAlert;
-    systemTask.GetNotificationManager().Push(std::move(notif));
-    systemTask.PushMessage(Pinetime::System::Messages::OnNewNotification);
-    return BLE_ATT_ERR_INSUFFICIENT_AUTHOR;
-  }
-#endif
-
   if (bleController.IsFirmwareUpdating()) {
     xTimerStart(timeoutTimer, 0);
   }

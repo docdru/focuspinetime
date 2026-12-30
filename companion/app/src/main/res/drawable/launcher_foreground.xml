@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ring of the routine screen with a star -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#F5C542" android:strokeWidth="6" android:strokeLineCap="round"
+        android:pathData="M54,26 A28,28 0 1 1 26,54" />
+    <path android:fillColor="#F5C542"
+        android:pathData="M54,39 L58.4,48.9 L69.2,50 L61.1,57.2 L63.4,67.9 L54,62.4 L44.6,67.9 L46.9,57.2 L38.8,50 L49.6,48.9 Z" />
+</vector>

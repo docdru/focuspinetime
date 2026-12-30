@@ -7,6 +7,12 @@ constexpr ble_uuid16_t CurrentTimeService::ctsUuid;
 constexpr ble_uuid16_t CurrentTimeService::ctsCtChrUuid;
 constexpr ble_uuid16_t CurrentTimeService::ctsLtChrUuid;
 
+namespace {
+  // Only the paired phone may set the clock: the routine depends on it
+  constexpr ble_gatt_chr_flags timeFlags =
+    BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN | BLE_GATT_CHR_F_READ;
+}
+
 int CTSCallback(uint16_t /*conn_handle*/, uint16_t /*attr_handle*/, struct ble_gatt_access_ctxt* ctxt, void* arg) {
   auto cts = static_cast<CurrentTimeService*>(arg);
 
@@ -103,12 +109,12 @@ CurrentTimeService::CurrentTimeService(DateTime& dateTimeController)
                               {.uuid = &ctsLtChrUuid.u,
                                .access_cb = CTSCallback,
                                .arg = this,
-                               .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_READ},
+                               .flags = timeFlags},
 
                                {.uuid = &ctsCtChrUuid.u,
                                .access_cb = CTSCallback,
                                .arg = this,
-                               .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_READ},
+                               .flags = timeFlags},
 
                                {0}},
     serviceDefinition {

@@ -7,3 +7,6 @@
 [submodule "firmware/src/libs/arduinoFFT"]
 	path = firmware/src/libs/arduinoFFT
 	url = https://github.com/kosme/arduinoFFT.git
+[submodule "simulator/InfiniSim"]
+	path = simulator/InfiniSim
+	url = https://github.com/InfiniTimeOrg/InfiniSim

@@ -45,6 +45,7 @@ namespace Pinetime {
       SettingShakeThreshold,
       SettingBluetooth,
       SettingOTA,
+      ParentGate,
       Error
     };
 
@@ -56,6 +57,7 @@ namespace Pinetime {
       Infineat,
       CasioStyleG7710,
       PrideFlag,
+      Kids,
     };
 
     template <Apps>

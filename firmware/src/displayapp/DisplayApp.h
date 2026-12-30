@@ -15,6 +15,7 @@
 #include "components/timer/Timer.h"
 #include "components/stopwatch/StopWatchController.h"
 #include "components/alarm/AlarmController.h"
+#include "components/routine/Routine.h"
 #include "touchhandler/TouchHandler.h"
 
 #include "displayapp/Messages.h"
@@ -41,6 +42,7 @@ namespace Pinetime {
     class MotionController;
     class TouchHandler;
     class SimpleWeatherService;
+    class RoutineController;
   }
 
   namespace System {
@@ -81,6 +83,10 @@ namespace Pinetime {
       void Register(Pinetime::Controllers::SimpleWeatherService* weatherService);
       void Register(Pinetime::Controllers::MusicService* musicService);
       void Register(Pinetime::Controllers::NavigationService* NavigationService);
+      void Register(Pinetime::Controllers::RoutineController* routineController);
+
+      /** The question for parents was answered: opens the settings until the watch sleeps. */
+      void OnParentUnlocked();
 
     private:
       Pinetime::Drivers::St7789& lcd;
@@ -134,6 +140,9 @@ namespace Pinetime {
       DisplayApp::FullRefreshDirections nextDirection;
       System::BootErrors bootError;
       void ApplyBrightness();
+      void VibrateFor(Controllers::Routine::Event event);
+
+      bool parentUnlocked = false;
 
       static constexpr size_t returnAppStackSize = 10;
       Utility::StaticStack<Apps, returnAppStackSize> returnAppStack;

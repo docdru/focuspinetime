@@ -18,6 +18,8 @@
 #include "components/stopwatch/StopWatchController.h"
 #include "components/alarm/AlarmController.h"
 #include "components/fs/FS.h"
+#include "components/routine/RoutineController.h"
+#include "components/ble/RoutineService.h"
 #include "touchhandler/TouchHandler.h"
 #include "buttonhandler/ButtonHandler.h"
 #include "buttonhandler/ButtonActions.h"
@@ -83,6 +85,10 @@ namespace Pinetime {
         return wakeLocksHeld > 0;
       }
 
+      Pinetime::Controllers::RoutineService& routineService() {
+        return routineBleService;
+      }
+
       Pinetime::Controllers::NimbleController& nimble() {
         return nimbleController;
       };
@@ -126,6 +132,8 @@ namespace Pinetime {
       Pinetime::Controllers::FS& fs;
       Pinetime::Controllers::TouchHandler& touchHandler;
       Pinetime::Controllers::ButtonHandler& buttonHandler;
+      Pinetime::Controllers::RoutineController routineController;
+      Pinetime::Controllers::RoutineService routineBleService;
       Pinetime::Controllers::NimbleController nimbleController;
 
       static void Process(void* instance);

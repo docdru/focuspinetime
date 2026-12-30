@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Kids watch preview</title>
+<meta name="claude:search" content="A clickable preview of a children's smartwatch. Goes through a school morning like the MorningRoutine tablet app: sunrise, a slim colored ring of steps around an analog clock, yes or not-yet questions, a running-late screen, and stars. Also has an evening routine and a checklist for the school bag. Move the time, tap the watch, and hold the side button for the parent lock.">
+<meta name="viewport" content="width=device-width">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:kids;src:url(data:font/ttf;base64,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JwYHBgYCWCExDColWSdaJ1klKgwxAVkVOioOExMOKjoVXH4MMUIxDH5cFTooEBMTECg6FRUfYCN1pHUjYBr+4iU5BywvMWxGKh8QFSo7JhgYJjsqEBNnlgc5SzgHk2oQFSg7JhgYJjsoFRIfKkZsMS8sBzj7JhwKENETE9EQChwmPR4hKD0DPYQ6OyojHGMcHCYmHBxjHCMqOzqBQAM9TRoYGeExP1J1dVI/MeEV6zEmCRV1px4jBzsqLx5JlkYfMSo7CnYeJjExJh5zBzsqMRxJlkkeLyo7ByMep3UVCSYxAAAAAAAABAA2AAEAAAAAAAEAEwAAAAEAAAAAAAIABwATAAMAAQQJAAEAJgAaAAMAAQQJAAIADgBARm9jdXNQaW5lVGltZSBJY29uc1JlZ3VsYXIARgBvAGMAdQBzAFAAaQBuAGUAVABpAG0AZQAgAEkAYwBvAG4AcwBSAGUAZwB1AGwAYQByAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAQIBAwEEAQUBBgEHAQgBCQEKAQsBDAENAQ4BDwEQAREBEgETARQBFQEWARcBGAEZARoBGwEcAR0BHgEfASABIQEiASMBJAElASYBJwEoASkBKgErASwBLQEuAS8BMAExATIBMwE0BWljb24xBWljb24yBWljb24zBWljb240BWljb241BWljb242BWljb243BWljb244BWljb245Bmljb24xMAZpY29uMTEGaWNvbjEyBmljb24xMwZpY29uMTQGaWNvbjE1Bmljb24xNgZpY29uMTcGaWNvbjE4Bmljb24xOQZpY29uMjAGaWNvbjIxBmljb24yMgZpY29uMjMGaWNvbjI0Bmljb24yNQZpY29uMjYGaWNvbjI3Bmljb24yOAZpY29uMjkGaWNvbjMwBmljb24zMQZpY29uMzIGaWNvbjMzBmljb24zNAZpY29uMzUGaWNvbjM2Bmljb242MAZpY29uNjEGaWNvbjYyBmljb242MwZpY29uNjQGaWNvbjY1Bmljb242NgZpY29uNjcGaWNvbjY4Bmljb242OQZpY29uNzAGaWNvbjcxBmljb243MgZpY29uNzMGaWNvbjc0AAA=)}
+:root{color-scheme:light dark;--bg:light-dark(#ffd75e,#3a1f4d);--ink:light-dark(#22160a,#fff3d6);--panel:light-dark(#fff,#291438);--hot:light-dark(#c2371f,#ff9a7a);--line:light-dark(#22160a33,#fff3d633)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1040px;margin:auto;padding:24px 16px 48px;display:grid;gap:24px 48px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+header{grid-column:1/-1}
+h1{font:700 clamp(32px,6vw,46px)/1.05 "Baloo 2",system-ui,sans-serif;margin:0 0 6px}
+h2{font:700 22px/1.2 "Baloo 2",system-ui,sans-serif;margin:0 0 8px}
+p{margin:0;max-width:62ch}
+#case{position:relative;width:min(100%,340px);margin:auto;padding:70px 0}
+#case::before{content:"";position:absolute;inset:0 23%;border-radius:26px;background:linear-gradient(#3c7f86,#2d666d)}
+#body{position:relative;background:linear-gradient(150deg,#4a4a50,#1c1c20);border-radius:26%;padding:9%;box-shadow:0 14px 0 -4px #0003}
+#screen{display:block;width:100%;background:#000;border-radius:8%;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#side{position:absolute;right:-20px;top:50%;width:44px;height:76px;margin-top:-38px;border:0;padding:0;background:none;cursor:pointer;touch-action:none}
+#side::before{content:"";position:absolute;left:12px;top:10px;width:14px;height:56px;border-radius:0 8px 8px 0;background:#77777d}
+#side:active::before{background:#b9b9c0}
+.buzz #body{animation:b .09s 5 alternate}@keyframes b{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+#say{text-align:center;min-height:3em;font-weight:700;margin-top:18px}
+section{background:var(--panel);border-radius:22px;padding:20px;margin-bottom:16px}
+#now{font:700 44px/1 "Baloo 2",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row{margin-top:6px}.row button{font:700 16px "Nunito Sans",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--ink);background:none;color:var(--ink);cursor:pointer}
+#play,.row [aria-pressed=true]{background:var(--ink);color:var(--panel)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+ol{list-style:none;margin:0;padding:0}
+li{display:flex;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}li:first-child{border:0}
+li i{font:normal 24px/40px kids;width:40px;height:40px;border-radius:12px;background:#000;color:#2b2b33;text-align:center;flex:none}
+li span{flex:1}li b{font-variant-numeric:tabular-nums}
+li.done span{text-decoration:line-through;opacity:.65}li.cur span{font-weight:700}
+@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}#case{width:min(84%,300px);padding:48px 0}}
+@media(prefers-reduced-motion:reduce){.buzz #body{animation:none}}
+</style></head><body><main>
+<header><h1>Try the kids watch</h1><p>The morning runs like on the MorningRoutine tablet, with the steps as a colored ring around the clock. In the afternoon and evening there can be a checklist or another routine. All of them are samples.</p><div class="row" id="pick"></div></header>
+<div><div id="case"><div id="body"><svg id="screen" viewBox="0 0 240 240" role="button" tabindex="0" aria-label="Watch screen"></svg><button id="side" aria-label="Watch button. Hold for a second for the parent lock"></button></div></div><p id="say" aria-live="polite"></p></div>
+<div>
+<section><div id="now"></div><input id="time" type="range" step="15" aria-label="Time of day"><div class="row"><button id="play"></button><button id="skip">Jump to what comes next</button><button id="again">Start over</button></div></section>
+<section><h2 id="title"></h2><ol id="steps"></ol></section>
+<section><h2>For parents</h2><p>Hold the button on the side for a second, then solve the sum. There are no other apps, menus or notifications to find.</p></section>
+</div></main>
+<script>{
+// The watch screens as SVG, 240 x 240. Same measures as firmware/src/displayapp/screens/WatchFaceKids.cpp.
+const INK='#2b2b33',CREAM='#fffbf2',WAKE='#f5c542',LATE='#ff8f1f',MONO='font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" text-anchor="middle" dominant-baseline="central"';
+const glyph=n=>String.fromCharCode(0xe000+n),pic=(n,x,y,size,fill=INK)=>`<text x="${x}" y="${y}" font-family="kids" font-size="${size}" fill="${fill}" text-anchor="middle" dominant-baseline="central">${glyph(n)}</text>`;
+// angles in degrees from twelve o'clock; times in seconds, one turn an hour
+const on=(cx,cy,r,a)=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)],turn=t=>t/10%360;
+const line=(cx,cy,a,r1,r2,w,c,o=1)=>{const[x,y]=on(cx,cy,r1,a),[u,v]=on(cx,cy,r2,a);return`<path d="M${x} ${y}L${u} ${v}" stroke="${c}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round"/>`};
+function pie(cx,cy,r,from,to,fill,o=1){const A=turn(from),L=Math.min((to-from)/10,359.9);if(L<=0)return'';const[x,y]=on(cx,cy,r,A),[u,v]=on(cx,cy,r,A+L);return`<path d="M${cx} ${cy}L${x} ${y}A${r} ${r} 0 ${L>180?1:0} 1 ${u} ${v}Z" fill="${fill}" fill-opacity="${o}"/>`}
+// A checklist: equal parts of the ring for what is still open. p.done says what isn't.
+// Otherwise: the steps with a length, cut to the last hour before leaving so that nothing overlaps, and where the hand is
+function slices(p,now){
+ if(p.list)return[p.steps.map((s,i)=>({...s,from:3600*i/p.steps.length,to:3600*(i+1)/p.steps.length})).filter((s,i)=>!p.done[i]),0,0];
+ const begin=Math.max(p.wake,p.leave-3600),t=Math.min(Math.max(now,begin),p.leave);
+ return[[{icon:67,color:WAKE,from:p.wake,to:p.steps[0].from},...p.steps].map(s=>({...s,from:Math.max(s.from,begin)})).filter(s=>s.to>s.from),begin,t]}
+/** The ring without the clock, for the corner of the question screen. */
+function smallRing(p,now,cx,cy,r){const[all,begin,t]=slices(p,now);return`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#e6e1d8"/>`+all.map(s=>pie(cx,cy,r,s.from,s.to,s.color)).join('')+pie(cx,cy,r+.5,begin,t,CREAM,.8)+`<circle cx="${cx}" cy="${cy}" r="${r*.6}" fill="${CREAM}"/>`+(p.list?'':line(cx,cy,turn(t),0,r,2,INK))}
+/** The clock. ring: what is left of the routine as a slim ring, or null. icon: {id,color} beside the hands, or null. */
+function clockFace(now,ring,icon){const D=(...a)=>line(120,120,...a),left=ring?slices(ring,now)[0].map(s=>({...s,from:ring.list?s.from:Math.max(s.from,now)})).filter(s=>s.to-s.from>=10):[];let o='<rect width="240" height="240"/>';
+ for(const s of left)o+=pie(120,120,119,s.from,s.to,s.color);
+ if(left.length)o+='<circle cx="120" cy="120" r="101"/>';
+ for(const s of left.slice(ring?.list?0:1))o+=D(turn(s.from),101,119,3,'#000');
+ for(let i=0;i<60;i++){const covered=left.some(s=>((i*6-turn(s.from))%360+360)%360<=(s.to-s.from)/10);o+=D(i*6,i%5?114:109,119,i%5?2:4,covered?'#000':i%5?'#808080':'#fff')}
+ for(let h=1;h<=12;h++){const[x,y]=on(120,120,84,h*30);o+=`<text x="${x}" y="${y}" fill="#fff" font-size="27" ${MONO}>${h}</text>`}
+ const ha=now/120%360,ma=now/10%360,gap=(a,b)=>{const d=Math.abs(a-b)%360;return Math.min(d,360-d)},free=a=>Math.min(gap(a,ha),gap(a,ma));
+ if(icon){const[x,y]=on(120,120,44,[180,0,270,90].reduce((a,b)=>free(b)>free(a)?b:a));o+=`<circle cx="${x}" cy="${y}" r="29"/>`+pic(icon.id,x,y,48,icon.color)}
+ return o+D(ha,0,48,18,'#000')+D(ha,0,48,12,'#6db3f2')+D(ma,0,100,13,'#000')+D(ma,0,100,7,'#fff')+'<circle cx="120" cy="120" r="9" fill="#fff"/>'}
+
+const $=i=>document.getElementById(i),GREEN='#2e9d5b',AMBER='#f5b83d',GOLD='#e08a00',GONE='#aaaaad',H=3600;
+// The samples. Steps: icon, name, minutes, reminders, ask after minutes, color. Questions: icon, name, step, minutes after its start
+const rules={repeat:120,max:3,goal:5},plans=[
+{name:'Morning',title:'This morning',morning:true,wake:7*H,leave:7*H+3000,scene:600,late:1200,steps:[[1,'Get dressed',10,1,8,'#b79cf0'],[2,'Breakfast',17,2,0,'#f59a4a'],[3,'Brush teeth',6,1,4,'#8bd16a'],[4,'Pack the snack',5,0,3,'#4cc9b0'],[5,'Shoes and jacket',5,1,3,'#f2766b'],[6,'Out of the door',2,0,0,'#f48fb1']],questions:[[26,'Fresh underwear',0,3],[27,'Snack box packed',3,2],[8,'School bag ready',4,2]]},
+{name:'School bag',title:'Pack the school bag, 16:00 to 18:00',list:true,remind:1800,wake:16*H,leave:18*H,scene:0,late:0,steps:[[15,'Books',0,0,0,'#6db3f2'],[27,'Snack box',0,0,0,'#4cc9b0'],[17,'Sports things',0,0,0,'#8bd16a']],questions:[]},
+{name:'Evening',title:'This evening',wake:19*H,leave:19*H+1800,scene:0,late:1200,steps:[[32,'Tidy up',10,1,6,'#f59a4a'],[3,'Brush teeth',5,1,3,'#8bd16a'],[23,'Pajamas and story',14,0,0,'#b79cf0'],[36,'Lights out',1,0,0,'#6db3f2']],questions:[]}];
+for(const p of plans){Object.assign(p,rules);p.steps=p.steps.map(([icon,name,min,rem,ask,color])=>({icon,name,min,rem,ask,color}))}
+let P,first,sceneEnd,last,closeAt,asks,EARLIEST,LATEST;
+function load(p){P=p;
+let end=P.leave;for(const s of [...P.steps].reverse()){s.to=end;end-=s.min*60;s.from=end}
+ first=P.list?P.wake:P.steps[0].from;sceneEnd=Math.min(P.wake+P.scene,first);last=P.steps.length-1;closeAt=P.leave+P.late;EARLIEST=P.wake-120;LATEST=closeAt+300;
+ // What can be asked: "done?" for each step, then the questions
+ asks=[...P.steps.map(s=>({icon:s.icon,name:s.name,at:s.ask?s.from+s.ask*60:0})),...P.questions.map(([icon,name,step,min])=>({icon,name,at:P.steps[step].from+min*60}))];
+ $('time').min=EARLIEST;$('time').max=LATEST;$('title').textContent=P.title;
+ $('pick').innerHTML=plans.map((q,i)=>`<button data-i="${i}" aria-pressed="${q==P}">${q.name}</button>`).join('')}
+const nextOpen=from=>P.steps.findIndex((s,i)=>i>=from&&!done[i]);
+let now,done,count,again,asking,skipped,over,playing=false,stars=3,flash=null,screen='',sum,typed='',buzzing;
+const hm=t=>`${t/H|0}:${String((t%H)/60|0).padStart(2,'0')}`,current=()=>P.list?nextOpen(0):P.steps.findLastIndex(s=>s.from<=now);
+const phase=()=>over?over:now<P.wake||now>=closeAt?'idle':now<sceneEnd&&!skipped?'wake':asking>=0?'ask':now>=P.leave?'late':'run';
+const say=t=>{$('say').textContent=t};
+function buzz(t){say(t);$('case').classList.remove('buzz');void $('case').offsetWidth;$('case').classList.add('buzz');clearTimeout(buzzing);buzzing=setTimeout(()=>$('case').classList.remove('buzz'),600)}
+// When each question is due next, 0 = never
+const due=j=>done[j]?0:count[j]?again[j]:asks[j].at;
+// One second of the morning, with the rules of Engine::Tick
+function second(){const ph=phase(),i=current(),s=P.steps[i];
+ if(ph=='wake'){if(now==P.wake)buzz('Wake-up time. The sun rises and the watch vibrates gently. A tap skips it.');return}
+ if(ph=='late'){if((now-P.leave)%120==0)buzz(now==P.leave?`${P.morning?'Leave time':'The time'} is over. The minutes count up, and the open steps can still be tapped. The big picture ends it.`:'It knocks every two minutes while it is late.');return}
+ if(ph!='run')return;
+ if(P.list){if((now-P.wake)%P.remind==0)buzz(now==P.wake?'The checklist begins: one equal part of the ring for each thing. Any order is fine.':'A reminder every half hour, until all is done.');return}
+ if(first-sceneEnd>=20&&now==first-Math.min(60,(first-sceneEnd)/2))buzz('A short nudge: the first step is about to begin.');
+ if(s&&now==s.from)buzz(s.name+' begins at its own time, as on the tablet. The watch vibrates.');
+ if(s&&!done[i])for(let k=1;k<=s.rem;k++)if(now==Math.floor(s.to-s.min*60/2**k))buzz('A reminder. They come closer together towards the end of a step.');
+ const j=asks.map((q,j)=>j).filter(j=>due(j)&&due(j)<=now).sort((a,b)=>due(a)-due(b))[0];
+ if(j!=null){asking=j;count[j]++;again[j]=0;buzz(asks[j].name+'? The check mark means yes, the clock means "not yet, ask me again".')}}
+function begin(t){now=t;done=asks.map(()=>false);P.done=done;count=asks.map((q,j)=>q.at&&q.at<t?P.max:0);again=asks.map(()=>0);asking=-1;skipped=over=flash=null;screen='';say(t<P.wake?'Before the routine it is just a clock.':'');draw()}
+function go(to){to=Math.min(LATEST,to);if(to<now)return begin(to);while(now<to){now++;const was=asking;second();if(asking>=0&&was<0&&!playing)break}
+ if(now>=closeAt&&!over)say(P.list?'The time is over without a star, and the clock is just a clock again.':`Twenty minutes after ${P.morning?'leave time the routine closes without a star':'its end the routine closes'}.`);if(now>=LATEST)playing=false;draw()}
+function show(o,ms,after){flash=o;draw();setTimeout(()=>{if(flash==o){flash=null;after&&after();draw()}},ms)}
+function finish(){asking=-1;if(!P.morning&&now>P.leave){over='ok';buzz('All done, but too late for a star.');return show({},3000,()=>{over='ok-over'})}
+ const star=now<=P.leave;asking=-1;over=star?'star':'bye';if(star)stars++;
+ buzz(star?stars%P.goal?(P.morning?'Out of the door in time: a star.':'Done in time: a star of its own.'):'The fifth star: time for the treat.':'Out of the door, but after leave time: no star today.');show({},8000,()=>{over+='-over'})}
+function yes(j){done[j]=true;asking=-1;if(P.list){asking=nextOpen(j+1);if(nextOpen(0)<0)return finish();say(asking<0?'What is still open stays on the ring.':'Done, and here is the next thing.');return show({check:asking<0},asking<0?1000:300)}if(j==last)return finish();say(j>last?'Good, done.':'Done. The picture fades, and the next step begins at its own time.');show({check:true},1000)}
+function no(){if(P.list){asking=nextOpen(asking+1);return say('Not yet: it stays on the ring. Tap the clock to go through what is open.')}if(count[asking]<P.max)again[asking]=now+P.repeat;say(count[asking]<P.max?'Not yet: the watch asks again in two minutes, up to three times.':'Not yet, and that was the last time it asks.');asking=-1}
+const bg=c=>`<rect width="240" height="240" fill="${c}"/>`,box=(x,y,w,h,r,c,k)=>`<rect data-k="${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`,hot=(k,s)=>`<g data-k="${k}">${s}</g>`;
+const fade=(id,...c)=>`<linearGradient id="${id}" x2="0" y2="1">${c.map((x,i)=>`<stop offset="${i/(c.length-1)}" stop-color="${x}"/>`).join('')}</linearGradient>`+bg(`url(#${id})`);
+const views={
+idle:()=>clockFace(now),'ok-over':()=>clockFace(now),ok:()=>bg(GREEN)+pic(61,120,120,96,'#fff'),'bye-over':()=>clockFace(now),'star-over':()=>clockFace(now,null,{id:60,color:WAKE}),
+wake(){const t=(now-P.wake)/(sceneEnd-P.wake),y=240*(.95-.55*t),mix=(a,b)=>'rgb('+[0,2,4].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t))+')',ball=(x,y,r,c,o=1)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${o}"/>`;
+ return fade('sky',mix('141b3a','6fa8dc'),mix('3a2b5c','ffc48c'),mix('5c3a4f','ffe6b0'))+ball(120,y,67,'#ffd27a',.2)+ball(120,y,46,'#ffc95a',.4)+ball(120,y,31,'#ffb938')+ball(36,348,150,mix('1e2a28','6daa5c'))+ball(204,360,140,mix('223330','7fbf6a'))},
+run(){const i=current(),k=Math.max(i,0);return hot('now',clockFace(now,P,flash?.check?{id:61,color:'#8bd16a'}:{id:P.steps[k].icon,color:i<0||done[i]?'#77777d':P.steps[k].color}))},
+ask(){return bg(CREAM)+smallRing(P,now,26,26,22)+pic(asks[asking].icon,98,66,96)+pic(66,184,66,96,'#6b6b70')+hot('yes',box(6,128,110,106,22,GREEN)+pic(61,61,181,96,'#fff'))+hot('no',box(124,128,110,106,22,AMBER)+pic(65,179,181,96,'#fff'))},
+late(){const open=P.steps.map((s,i)=>i).filter(i=>i<last&&!done[i]).slice(-3),x=120-(open.length*78-10)/2;return bg(LATE)+hot('out','<circle cx="70" cy="78" r="60" fill="#fff"/>'+pic(P.steps[last].icon,70,78,96))+`<text x="186" y="80" fill="#fff" font-size="42" ${MONO}>+${(now-P.leave)/60|0}</text>`+open.map((i,n)=>hot('step'+i,box(x+n*78,164,68,68,16,'#fff4e8')+pic(P.steps[i].icon,x+n*78+34,198,48))).join('')},
+star(){const treat=stars%P.goal==0,n=treat?P.goal:stars%P.goal;let o=fade('gold','#fff4c2','#ffd66b')+pic(treat?69:60,120,66,96,GOLD);for(let i=0;i<P.goal;i++)o+=pic(i<n?60:64,120+(i-(P.goal-1)/2)*36,146,28,GOLD);return o+(treat?'':pic(69,120,200,48))},
+bye:()=>bg(CREAM)+pic(68,120,120,96,GOLD)};
+const keys=['1','2','3','4','5','6','7','8','9','<','0'];
+function gate(){const text=(x,y,s)=>`<text x="${x}" y="${y}" fill="#fff" font-size="20" ${MONO}>${s}</text>`;return bg('#000')+text(120,22,`${sum[0]} x ${sum[1]} = ${typed||'?'}`)+keys.map((k,i)=>{const x=10+i%3*77,y=54+(i/3|0)*47;return hot(i,box(x,y,66,37,8,'#5a6a7d')+text(x+33,y+19,k=='<'?'&lt;':k))}).join('')}
+const settings=()=>bg('#000')+['Display','Wake Up','Date &amp; Time','Battery'].map((t,i)=>`<rect y="${i*61}" width="232" height="56" rx="16" fill="#383838"/><text x="24" y="${i*61+29}" fill="#fff" font-size="20" font-family="ui-monospace,Menlo,monospace" dominant-baseline="central">${t}</text>`).join('');
+function draw(){const ph=phase();$('screen').innerHTML=screen=='gate'?gate():screen?settings():views[ph]();
+ $('now').textContent=hm(now);$('time').value=now;$('time').setAttribute('aria-valuetext',hm(now));$('play').textContent=playing?'Pause':'Let time run';
+ const cur=now>=P.wake&&now<P.leave&&!over?current():-1;
+ $('steps').innerHTML=(P.morning?`<li><i style="background:${WAKE}">${glyph(67)}</i><span>Wake up, ${(first-P.wake)/60} min</span><b>${hm(P.wake)}</b></li>`:'')+P.steps.map((s,i)=>`<li class="${done[i]?'done':i==cur&&!P.list?'cur':''}"><i style="background:${s.color}">${glyph(s.icon)}</i><span>${s.name}${P.list?'':`, ${s.min} min`}</span><b>${P.list?'':hm(s.from)}</b></li>`).join('')}
+function tap(k){
+ if(screen=='gate'){if(k==null)return;typed=keys[k]=='<'?'':typed+keys[k];
+  if(typed.length==2){const ok=+typed==sum[0]*sum[1];screen=ok?'settings':'';say(ok?'Settings for parents. Press the side button to leave.':'Wrong answer, back to the clock.');typed=''}return draw()}
+ if(screen||flash)return;const ph=phase(),i=current();
+ if(ph=='wake'){skipped=true;say('Awake. The first step shows faded until it begins.')}
+ else if(ph=='run'&&k=='now'){if(P.list){asking=i;say('It goes through what is still open. The check mark means yes, the clock means "not yet".');return draw()}if(i<0)say('The first step has not begun yet.');else if(!done[i])return yes(i)}
+ else if(ph=='ask'){if(k=='yes')return yes(asking);if(k=='no')no()}
+ else if(ph=='late'){if(k=='out')return finish();if(k)return yes(+k.slice(4))}
+ else if(ph!='run')say('Nothing to tap: it is just a clock.');draw()}
+function press(){if(screen)screen='';else say('On the real watch, a short press switches the screen off.');draw()}
+$('screen').onclick=e=>tap(e.target.closest('[data-k]')?.dataset.k);
+$('screen').onkeydown=e=>{if(screen=='gate'){const i=keys.indexOf(e.key=='Backspace'?'<':e.key);if(i>=0)tap(i)}else if(e.key=='Enter'||e.key==' '){e.preventDefault();const ph=phase();tap(ph=='ask'?'yes':ph=='late'?'out':'now')}else if(e.key=='n'&&phase()=='ask')tap('no')};
+let hold,held;const down=()=>{held=false;clearTimeout(hold);hold=setTimeout(()=>{held=true;if(screen)screen='';else{screen='gate';typed='';sum=[6+Math.random()*4|0,3+Math.random()*7|0];say('The parent lock.')}draw()},800)},up=()=>{if(hold==null)return;clearTimeout(hold);hold=null;if(!held)press()};
+$('side').onpointerdown=down;$('side').onpointerup=up;$('side').onpointercancel=()=>{clearTimeout(hold);hold=null};
+$('side').onkeydown=e=>{if((e.key=='Enter'||e.key==' ')&&!e.repeat)down()};$('side').onkeyup=e=>{if(e.key=='Enter'||e.key==' ')up()};$('side').oncontextmenu=e=>e.preventDefault();
+$('time').oninput=e=>go(+e.target.value);
+$('play').onclick=()=>{if(now>=LATEST)begin(EARLIEST);playing=!playing;draw()};
+$('skip').onclick=()=>{if(flash||screen||over)return;if(phase()=='ask')return say('First answer the question on the watch.');
+ const at=[P.wake,...P.steps.map(s=>s.from),P.leave,...(P.late?[P.leave+120]:[1,2,3].map(n=>P.wake+n*P.remind)),closeAt,...asks.map((q,j)=>due(j))].filter(t=>t>now);if(at.length)go(Math.min(...at))};
+$('again').onclick=()=>{playing=false;begin(P.wake-60)};
+setInterval(()=>{if(playing&&!flash&&!screen&&phase()!='ask'&&!over)go(now+10)},250);
+$('pick').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;playing=false;load(plans[i]);begin(P.wake);if(P.morning)start();else{second();draw()}};
+function start(){begin(first+60);say('It is time to get dressed. Tap the watch when it is done.')}
+load(plans[0]);start();
+document.fonts.load('24px kids').then(draw);
+}</script></body></html>

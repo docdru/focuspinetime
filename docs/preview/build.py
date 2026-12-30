@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Writes the two previews from their .src.html files, the watch screens in face.js, and the pictures. Run it after changing any of them."""
+import base64
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def embed(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+icons = json.loads((ROOT / "protocol/icons.json").read_text())["icons"]
+font = (ROOT / "firmware/src/displayapp/fonts/kids-icons/kids-icons.ttf").read_bytes()
+parts = {
+    "@FONT@": base64.b64encode(font).decode(),
+    "@FACE@": (HERE / "face.js").read_text(),
+    "@ICONS@": embed([{k: i[k] for k in ("id", "key", "en", "de", "ui", "treat") if k in i} for i in icons]),
+}
+for name in ("watch", "admin"):
+    page = (HERE / f"{name}.src.html").read_text()
+    for mark, text in parts.items():
+        page = page.replace(mark, text)
+    (HERE / f"{name}.html").write_text(page)

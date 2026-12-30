@@ -14,6 +14,16 @@
       "size": 20,
       "patches": ["jetbrains_mono_bold_20.c_zero.patch", "jetbrains_mono_bold_20.c_M.patch"]
    },
+   "jetbrains_mono_bold_28": {
+      "sources": [
+         {
+            "file": "JetBrainsMono-Bold.ttf",
+            "range": "0x2b, 0x2f, 0x30-0x39"
+         }
+      ],
+      "bpp": 2,
+      "size": 28
+   },
    "jetbrains_mono_42": {
       "sources": [
          {
@@ -73,5 +83,38 @@
       ],
       "bpp": 1,
       "size": 25
+   },
+   "kids_icons_96": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 96,
+      "compress": true
+   },
+   "kids_icons_48": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 48,
+      "compress": true
+   },
+   "kids_icons_28": {
+      "sources": [
+         {
+            "file": "kids-icons/kids-icons.ttf",
+            "range": "0xe001-0xe0ff"
+         }
+      ],
+      "bpp": 2,
+      "size": 28,
+      "compress": true
    }
 }
